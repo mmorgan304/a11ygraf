@@ -1,0 +1,12 @@
+{
+  "name": "a11graf",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=packages/visualizer-dashboard",
+    "build:plugin": "npm run build --workspace=packages/eslint-plugin-a11graf",
+    "build:dashboard": "npm run build --workspace=packages/visualizer-dashboard"
+  }
+}

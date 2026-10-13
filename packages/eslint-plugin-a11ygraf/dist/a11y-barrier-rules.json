@@ -1,0 +1,37 @@
+{
+    "$schema": "a11y-barrier-rules.json",
+    "version": "1.0",
+    "rules": [
+        {
+            "id": "missing-prop-passthrough",
+            "name": "Component Prop Passthrough Failure",
+            "severity": "error",
+            "description": "Custom component accepts accessibility attributes but fails to forward them to the underlying DOM node.",
+            "match": {
+                "componentPattern": "^[A-Z]",
+                "triggerAttributes": ["id", "htmlFor", "aria-*"]
+            },
+            "evaluation": {
+                "boundaryCheck": "restSpreadOrForwardRef",
+                "requiredForwardingPattern": "RestElement",
+                "allowImportedBoundaries": true
+            },
+            "message": "Custom component '{{tagName}}' receives accessibility attributes ({{matchedProps}}), but its definition does not forward rest props to underlying elements."
+        },
+        {
+            "id": "swallowed-aria-describedby",
+            "name": "Swallowed ARIA Description",
+            "severity": "warning",
+            "description": "Component accepts aria-describedby but does not bind it to an internal input/interactive element.",
+            "match": {
+                "componentPattern": "^(CustomInput|CustomSelect|CustomTextarea)",
+                "triggerAttributes": ["aria-describedby", "aria-errormessage"]
+            },
+            "evaluation": {
+                "boundaryCheck": "explicitPropBinding",
+                "requiredTargetProps": ["aria-describedby", "aria-errormessage"]
+            },
+            "message": "Component '{{tagName}}' accepts '{{matchedProps}}' but does not bind it to an internal interactive element."
+        }
+    ]
+}

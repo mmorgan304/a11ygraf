@@ -1,0 +1,571 @@
+{
+  "version": "1.0",
+  "generatedAt": "2026-10-13T01:31:51.587Z",
+  "summary": {
+    "totalNodes": 32,
+    "totalEdges": 30
+  },
+  "nodes": [
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Caller",
+      "label": "fields.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Label",
+      "label": "Label (fields.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Input",
+      "label": "Input (fields.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller",
+      "label": "Alert.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon",
+      "label": "Icon (index.ts)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\card\\PanelCard.tsx::Caller",
+      "label": "PanelCard.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\card\\PanelCard.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\card\\PanelCard.tsx::Button",
+      "label": "Button (PanelCard.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\card\\PanelCard.tsx",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\Editor.tsx::Caller",
+      "label": "Editor.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\Editor.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\Editor.tsx::ContentEditable",
+      "label": "ContentEditable (Editor.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\Editor.tsx",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\AddVariablesDropdown.tsx::Caller",
+      "label": "AddVariablesDropdown.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\AddVariablesDropdown.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\dropdown/index.ts::DropdownMenuTrigger",
+      "label": "DropdownMenuTrigger (index.ts)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\dropdown/index.ts",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts::Input",
+      "label": "Input (index.ts)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\ToolbarPlugin.tsx::Caller",
+      "label": "ToolbarPlugin.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\ToolbarPlugin.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button/index.ts::Button",
+      "label": "Button (index.ts)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button/index.ts",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\file-uploader\\FileUploader.tsx::Caller",
+      "label": "FileUploader.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\file-uploader\\FileUploader.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts::Label",
+      "label": "Label (index.ts)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\color-picker\\colorpicker.tsx::Caller",
+      "label": "colorpicker.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\color-picker\\colorpicker.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button\\Button.tsx::Button",
+      "label": "Button (Button.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button\\Button.tsx",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Input.tsx::Caller",
+      "label": "Input.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Input.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label",
+      "label": "Label (Label.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx::Caller",
+      "label": "TextField.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx::Input",
+      "label": "Input (TextField.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\select\\Select.tsx::Caller",
+      "label": "Select.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\select\\Select.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\switch\\SettingsToggle.tsx::Caller",
+      "label": "SettingsToggle.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\switch\\SettingsToggle.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\toggleGroup\\BooleanToggleGroup.tsx::Caller",
+      "label": "BooleanToggleGroup.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\toggleGroup\\BooleanToggleGroup.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx::Caller",
+      "label": "HorizontalTabItem.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx::Link",
+      "label": "Link (HorizontalTabItem.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\VerticalTabItem.tsx::Caller",
+      "label": "VerticalTabItem.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\VerticalTabItem.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\VerticalTabItem.tsx::Link",
+      "label": "Link (VerticalTabItem.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\VerticalTabItem.tsx",
+      "status": "pass"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Caller",
+      "label": "Radio.tsx",
+      "type": "page",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx",
+      "status": "neutral"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Radio",
+      "label": "Radio (Radio.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx",
+      "status": "violation",
+      "failureReason": "Component Prop Passthrough Failure: missing passthrough for [id]"
+    },
+    {
+      "id": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Label",
+      "label": "Label (Radio.tsx)",
+      "type": "component",
+      "filePath": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx",
+      "status": "pass"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Label-missing-prop-passthrough-71-8",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Label",
+      "passedAttributes": [
+        "htmlFor"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 71,
+      "column": 8
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Input-missing-prop-passthrough-78-10",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Input",
+      "passedAttributes": [
+        "id"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 78,
+      "column": 10
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Input-missing-prop-passthrough-87-8",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Input",
+      "passedAttributes": [
+        "id"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 87,
+      "column": 8
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Label-missing-prop-passthrough-181-8",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\address\\fields.tsx::Label",
+      "passedAttributes": [
+        "htmlFor"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 181,
+      "column": 8
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon-missing-prop-passthrough-42-12",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon",
+      "passedAttributes": [
+        "aria-hidden"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 42,
+      "column": 12
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon-missing-prop-passthrough-52-14",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon",
+      "passedAttributes": [
+        "aria-hidden"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 52,
+      "column": 14
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon-missing-prop-passthrough-60-14",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon",
+      "passedAttributes": [
+        "aria-hidden"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 60,
+      "column": 14
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon-missing-prop-passthrough-68-14",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon",
+      "passedAttributes": [
+        "aria-hidden"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 68,
+      "column": 14
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon-missing-prop-passthrough-76-14",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\alert\\Alert.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon",
+      "passedAttributes": [
+        "aria-hidden"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 76,
+      "column": 14
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\card\\PanelCard.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\card\\PanelCard.tsx::Button-missing-prop-passthrough-60-12",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\card\\PanelCard.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\card\\PanelCard.tsx::Button",
+      "passedAttributes": [
+        "aria-expanded",
+        "aria-controls",
+        "aria-label"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 60,
+      "column": 12
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\Editor.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\Editor.tsx::ContentEditable-missing-prop-passthrough-92-16",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\Editor.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\Editor.tsx::ContentEditable",
+      "passedAttributes": [
+        "id"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 92,
+      "column": 16
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\AddVariablesDropdown.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\dropdown/index.ts::DropdownMenuTrigger-missing-prop-passthrough-103-6",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\AddVariablesDropdown.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\dropdown/index.ts::DropdownMenuTrigger",
+      "passedAttributes": [
+        "aria-label"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 103,
+      "column": 6
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\AddVariablesDropdown.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts::Input-missing-prop-passthrough-142-12",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\AddVariablesDropdown.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts::Input",
+      "passedAttributes": [
+        "aria-label"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 142,
+      "column": 12
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\ToolbarPlugin.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button/index.ts::Button-missing-prop-passthrough-503-12",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\ToolbarPlugin.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button/index.ts::Button",
+      "passedAttributes": [
+        "aria-label"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 503,
+      "column": 12
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\ToolbarPlugin.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button/index.ts::Button-missing-prop-passthrough-516-12",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\ToolbarPlugin.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button/index.ts::Button",
+      "passedAttributes": [
+        "aria-label"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 516,
+      "column": 12
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\ToolbarPlugin.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button/index.ts::Button-missing-prop-passthrough-530-14",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\editor\\plugins\\ToolbarPlugin.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button/index.ts::Button",
+      "passedAttributes": [
+        "aria-label"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 530,
+      "column": 14
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\file-uploader\\FileUploader.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts::Label-missing-prop-passthrough-203-10",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\file-uploader\\FileUploader.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts::Label",
+      "passedAttributes": [
+        "htmlFor"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 203,
+      "column": 10
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\file-uploader\\FileUploader.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts::Input-missing-prop-passthrough-212-12",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\file-uploader\\FileUploader.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form/index.ts::Input",
+      "passedAttributes": [
+        "id"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 212,
+      "column": 12
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\color-picker\\colorpicker.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button\\Button.tsx::Button-missing-prop-passthrough-72-10",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\color-picker\\colorpicker.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\button\\Button.tsx::Button",
+      "passedAttributes": [
+        "aria-label"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 72,
+      "column": 10
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Input.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label-missing-prop-passthrough-123-10",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Input.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label",
+      "passedAttributes": [
+        "htmlFor"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 123,
+      "column": 10
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label-missing-prop-passthrough-145-8",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label",
+      "passedAttributes": [
+        "htmlFor"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 145,
+      "column": 8
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx::Input-missing-prop-passthrough-223-8",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\TextField.tsx::Input",
+      "passedAttributes": [
+        "id"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 223,
+      "column": 8
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\select\\Select.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label-missing-prop-passthrough-149-10",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\select\\Select.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label",
+      "passedAttributes": [
+        "htmlFor"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 149,
+      "column": 10
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\switch\\SettingsToggle.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label-missing-prop-passthrough-63-18",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\switch\\SettingsToggle.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label",
+      "passedAttributes": [
+        "htmlFor"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 63,
+      "column": 18
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\toggleGroup\\BooleanToggleGroup.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label-missing-prop-passthrough-121-10",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\toggleGroup\\BooleanToggleGroup.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\form\\inputs\\Label.tsx::Label",
+      "passedAttributes": [
+        "htmlFor"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 121,
+      "column": 10
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx::Link-missing-prop-passthrough-40-4",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx::Link",
+      "passedAttributes": [
+        "aria-disabled",
+        "aria-current"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 40,
+      "column": 4
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon-missing-prop-passthrough-62-8",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\HorizontalTabItem.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\icon/index.ts::Icon",
+      "passedAttributes": [
+        "aria-hidden"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 62,
+      "column": 8
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\VerticalTabItem.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\VerticalTabItem.tsx::Link-missing-prop-passthrough-54-10",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\VerticalTabItem.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\navigation\\tabs\\VerticalTabItem.tsx::Link",
+      "passedAttributes": [
+        "aria-disabled",
+        "aria-current"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 54,
+      "column": 10
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Radio-missing-prop-passthrough-72-4",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Radio",
+      "passedAttributes": [
+        "id"
+      ],
+      "passthroughStatus": "swallowed",
+      "line": 72,
+      "column": 4
+    },
+    {
+      "id": "e-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Caller-C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Label-missing-prop-passthrough-75-4",
+      "source": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Caller",
+      "target": "C:\\Users\\Melissa\\Desktop\\EMU\\sample_websites\\cal.diy\\packages\\ui\\components\\radio\\Radio.tsx::Label",
+      "passedAttributes": [
+        "htmlFor"
+      ],
+      "passthroughStatus": "forwarded",
+      "line": 75,
+      "column": 4
+    }
+  ]
+}

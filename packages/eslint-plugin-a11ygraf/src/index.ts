@@ -1,25 +1,29 @@
-import barrierRule from "./barrier-reader";
-import rulesConfig from "./a11y-barrier-rules.json";
+import barrierRule from "./barrier-reader.js";
+import rulesConfig from "./a11y-barrier-rules.json" with { type: "json" };
 
+// 1. Top-level named export required for ESLint v8 (.eslintrc.json)
+export const rules = {
+  "aria-passthrough": barrierRule,
+};
+
+// 2. Plugin object for ESM / Flat Config
 export const plugin = {
   meta: {
-    name: "eslint-plugin-a11y-barrier",
+    name: "eslint-plugin-a11ygraf",
     version: "1.0.0",
   },
-  rules: {
-    "aria-passthrough": barrierRule,
-  },
+  rules,
   configs: {},
 };
 
-// Standard Flat Config Helper
+// 3. Standard Flat Config Helper
 export const configs = {
   recommended: {
     plugins: {
-      "a11y-barrier": plugin,
+      a11ygraf: plugin,
     },
     rules: {
-      "a11y-barrier/aria-passthrough": "error",
+      "a11ygraf/aria-passthrough": "error",
     },
   },
 };

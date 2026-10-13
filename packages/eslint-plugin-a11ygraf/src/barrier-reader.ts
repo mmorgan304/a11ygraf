@@ -3,7 +3,7 @@ import type * as ESTree from "estree";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse } from "@typescript-eslint/parser";
-import rulesConfig from "../a11y-barrier-rules.json";
+import rulesConfig from "./a11y-barrier-rules.json" with {type: "json"};
 import { registerGraphExporter, recordNode, recordEdge } from "./graph-exporter.js";
 
 // --- Rule Specification Interface ---
@@ -84,10 +84,19 @@ const rule: Rule.RuleModule = {
     const currentFilePath = context.filename;
 
     return {
-      JSXOpeningElement(node: Rule.Node) {
+JSXOpeningElement(node: Rule.Node) {
         const jsxNode = node as unknown as JSXOpeningElementNode;
         const tagName = jsxNode.name?.name;
         if (!tagName) return;
+
+        // Safely extract current file path across ESLint versions
+        const safeCurrentFilePath =
+          currentFilePath ||
+          context.filename ||
+          (typeof (context as any).getFilename === "function"
+            ? (context as any).getFilename()
+            : "") ||
+          "UnknownFile.tsx";
 
         for (const ruleSpec of rulesConfig.rules as BarrierRule[]) {
           if (!new RegExp(ruleSpec.match.componentPattern).test(tagName)) continue;
@@ -118,16 +127,17 @@ const rule: Rule.RuleModule = {
             ruleSpec
           );
 
-          // 2. Record graph entries with scoped Component IDs & File Paths
-          const callerId = `${currentFilePath}::Caller`;
-          const componentId = `${definitionFilePath}::${tagName}`;
-          const defFileName = path.basename(definitionFilePath);
+          // Fall back safely if definitionFilePath or safeCurrentFilePath is undefined
+          const safeDefFilePath = definitionFilePath || safeCurrentFilePath;
+          const callerId = `${safeCurrentFilePath}::Caller`;
+          const componentId = `${safeDefFilePath}::${tagName}`;
+          const defFileName = path.basename(safeDefFilePath || "");
 
           recordNode({
             id: callerId,
-            label: path.basename(currentFilePath),
+            label: path.basename(safeCurrentFilePath || ""),
             type: "page",
-            filePath: currentFilePath,
+            filePath: safeCurrentFilePath,
             status: "neutral",
           });
 
@@ -135,7 +145,7 @@ const rule: Rule.RuleModule = {
             id: componentId,
             label: `${tagName} (${defFileName})`,
             type: "component",
-            filePath: definitionFilePath,
+            filePath: safeDefFilePath,
             status: isForwarding ? "pass" : "violation",
             failureReason: isForwarding
               ? undefined
@@ -178,8 +188,16 @@ function evaluateBoundaryPassthrough(
   matchedProps: string[],
   ruleSpec: BarrierRule
 ): BoundaryEvaluationResult {
-  const currentFilePath = context.filename;
-  let currentScope = context.sourceCode.getScope(node) as unknown as ESLintScope | null;
+  const currentFilePath = context.filename || (context as any).getFilename?.();
+
+  // Safely retrieve scope across ESLint < 8.40 and ESLint >= 8.40 / 9.x
+  const sourceCode = context.sourceCode || (context as any).getSourceCode?.();
+  let currentScope = (
+    typeof (context as any).getScope === "function"
+      ? (context as any).getScope()
+      : sourceCode?.getScope(node)
+  ) as unknown as ESLintScope | null;
+
   let variable: ScopeVariable | undefined;
 
   while (currentScope) {

@@ -54,7 +54,7 @@ interface PositionedNode extends Node {
 }
 
 export interface GraphViewOptions {
-  showViolationsOnly: boolean;
+  mode: "all" | "violations" | "unverified";
   showIsolatedFiles: boolean;
   expandedFiles: Set<string>;
   clusterOffsets: Map<string, Position>;
@@ -237,7 +237,8 @@ function getViolationView(
   rawEdges: GraphEdgeData[],
   totalViolations: number,
   totalUnverified: number,
-  hiddenIsolatedNodes: number
+  hiddenIsolatedNodes: number,
+  includeFileAnchors = true
 ): GraphView {
   const fileGroups = new Map<string, GraphNodeData[]>();
   rawNodes.forEach((node) => {
@@ -247,16 +248,16 @@ function getViolationView(
     fileGroups.set(filePath, group);
   });
 
-  const fileNodes: FileCluster[] = [...fileGroups.entries()].map(
-    ([filePath, members]) => ({
-      id: `file:${filePath}`,
-      label: filePath.split(/[\\/]/).pop() || filePath,
-      filePath,
-      type: "file",
-      status: "neutral",
-      members,
-    })
-  );
+  const fileNodes: FileCluster[] = includeFileAnchors
+    ? [...fileGroups.entries()].map(([filePath, members]) => ({
+        id: `file:${filePath}`,
+        label: filePath.split(/[\\/]/).pop() || filePath,
+        filePath,
+        type: "file",
+        status: "neutral",
+        members,
+      }))
+    : [];
   const fileNodeByPath = new Map(
     fileNodes.map((node) => [node.filePath, node])
   );
@@ -526,7 +527,7 @@ export function createGraphView(
   ).length;
   let hiddenIsolatedNodes = 0;
 
-  if (!options.showIsolatedFiles && !options.showViolationsOnly) {
+  if (!options.showIsolatedFiles && options.mode === "all") {
     const connectedNodeIds = new Set<string>();
     rawEdges.forEach((edge) => {
       connectedNodeIds.add(edge.source);
@@ -540,16 +541,33 @@ export function createGraphView(
     rawNodes = relevantNodes;
   }
 
-  if (options.showViolationsOnly) {
-    const violationIds = new Set(
+  if (options.mode !== "all") {
+    const focusedStatus =
+      options.mode === "violations" ? "violation" : "unverified";
+    const focusedIds = new Set(
       rawNodes
-        .filter((node) => node.status === "violation")
+        .filter((node) => node.status === focusedStatus)
         .map((node) => node.id)
     );
+    if (options.mode === "unverified") {
+      rawNodes = rawNodes.filter((node) => focusedIds.has(node.id));
+      rawEdges = rawEdges.filter(
+        (edge) => focusedIds.has(edge.source) && focusedIds.has(edge.target)
+      );
+      return getViolationView(
+        rawNodes,
+        rawEdges,
+        totalViolations,
+        totalUnverified,
+        hiddenIsolatedNodes,
+        false
+      );
+    }
+
     rawEdges = rawEdges.filter(
-      (edge) => violationIds.has(edge.source) || violationIds.has(edge.target)
+      (edge) => focusedIds.has(edge.source) || focusedIds.has(edge.target)
     );
-    const connectedNodeIds = new Set(violationIds);
+    const connectedNodeIds = new Set(focusedIds);
     rawEdges.forEach((edge) => {
       connectedNodeIds.add(edge.source);
       connectedNodeIds.add(edge.target);

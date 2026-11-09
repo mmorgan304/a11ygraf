@@ -9,10 +9,17 @@
       "description": "Custom component accepts accessibility attributes but fails to forward them to the underlying DOM node.",
       "match": {
         "componentPattern": "^[A-Z]",
-        "triggerAttributes": ["id", "htmlFor", "aria-*"]
+        "triggerAttributes": ["id", "htmlFor", "aria-*"],
+        "excludeAttributes": ["aria-describedby", "aria-errormessage"]
       },
       "evaluation": {
-        "boundaryCheck": "restSpreadOrForwardRef"
+        "boundaryCheck": "restSpreadOrForwardRef",
+        "definitionCheck": "restPropsPassthrough",
+        "targetRequirements": {
+          "htmlFor": {
+            "elements": ["label"]
+          }
+        }
       },
       "message": "Custom component '{{tagName}}' receives accessibility attributes ({{matchedProps}}), but its definition does not forward rest props to underlying elements."
     },
@@ -27,7 +34,43 @@
       },
       "evaluation": {
         "boundaryCheck": "explicitPropBinding",
-        "requiredTargetProps": ["aria-describedby", "aria-errormessage"]
+        "requiredTargetProps": ["aria-describedby", "aria-errormessage"],
+        "targetRequirements": {
+          "aria-describedby": {
+            "elements": ["button", "input", "select", "textarea", "a", "summary"],
+            "roles": [
+              "button",
+              "checkbox",
+              "combobox",
+              "link",
+              "listbox",
+              "option",
+              "radio",
+              "searchbox",
+              "slider",
+              "spinbutton",
+              "switch",
+              "textbox"
+            ]
+          },
+          "aria-errormessage": {
+            "elements": ["button", "input", "select", "textarea", "a", "summary"],
+            "roles": [
+              "button",
+              "checkbox",
+              "combobox",
+              "link",
+              "listbox",
+              "option",
+              "radio",
+              "searchbox",
+              "slider",
+              "spinbutton",
+              "switch",
+              "textbox"
+            ]
+          }
+        }
       },
       "message": "Component '{{tagName}}' accepts '{{matchedProps}}' but does not bind it to an internal interactive element."
     }

@@ -1,0 +1,99 @@
+// Runtime rule configuration types and validation.
+export function validateRulesConfig(input) {
+    if (!input || typeof input !== "object" || !("rules" in input)) {
+        throw new Error('rules configuration must be an object with a "rules" array');
+    }
+    const config = input;
+    if (!Array.isArray(config.rules)) {
+        throw new Error('"rules" must be an array');
+    }
+    const ids = new Set();
+    const rules = config.rules.map((candidate, index) => {
+        const prefix = `rules[${index}]`;
+        if (!candidate || typeof candidate !== "object") {
+            throw new Error(`${prefix} must be an object`);
+        }
+        const rule = candidate;
+        if (typeof rule.id !== "string" ||
+            !/^[a-z0-9][a-z0-9-]*$/.test(rule.id) ||
+            rule.id === "aria-passthrough") {
+            throw new Error(`${prefix}.id must be a kebab-case rule id`);
+        }
+        if (ids.has(rule.id))
+            throw new Error(`duplicate rule id "${rule.id}"`);
+        ids.add(rule.id);
+        if (typeof rule.name !== "string" || !rule.name) {
+            throw new Error(`${prefix}.name must be a non-empty string`);
+        }
+        if (rule.severity !== "error" && rule.severity !== "warning") {
+            throw new Error(`${prefix}.severity must be "error" or "warning"`);
+        }
+        if (!rule.match ||
+            typeof rule.match.componentPattern !== "string" ||
+            !Array.isArray(rule.match.triggerAttributes) ||
+            !rule.match.triggerAttributes.every((item) => typeof item === "string")) {
+            throw new Error(`${prefix}.match must include a componentPattern and string triggerAttributes`);
+        }
+        if (rule.match.excludeAttributes !== undefined &&
+            (!Array.isArray(rule.match.excludeAttributes) ||
+                !rule.match.excludeAttributes.every((item) => typeof item === "string"))) {
+            throw new Error(`${prefix}.match.excludeAttributes must be strings`);
+        }
+        try {
+            new RegExp(rule.match.componentPattern);
+        }
+        catch (error) {
+            throw new Error(`${prefix}.match.componentPattern is not a valid regular expression: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        if (typeof rule.message !== "string" || !rule.message) {
+            throw new Error(`${prefix}.message must be a non-empty string`);
+        }
+        if (rule.evaluation) {
+            const { boundaryCheck, requiredTargetProps, definitionCheck, targetRequirements, } = rule.evaluation;
+            if (boundaryCheck !== undefined &&
+                boundaryCheck !== "restSpreadOrForwardRef" &&
+                boundaryCheck !== "explicitPropBinding") {
+                throw new Error(`${prefix}.evaluation.boundaryCheck is not supported`);
+            }
+            if (requiredTargetProps !== undefined &&
+                (!Array.isArray(requiredTargetProps) ||
+                    !requiredTargetProps.every((item) => typeof item === "string"))) {
+                throw new Error(`${prefix}.evaluation.requiredTargetProps must be strings`);
+            }
+            if (definitionCheck !== undefined &&
+                definitionCheck !== "restPropsPassthrough") {
+                throw new Error(`${prefix}.evaluation.definitionCheck is not supported`);
+            }
+            if (targetRequirements !== undefined &&
+                (!targetRequirements ||
+                    typeof targetRequirements !== "object" ||
+                    Array.isArray(targetRequirements))) {
+                throw new Error(`${prefix}.evaluation.targetRequirements must be an object`);
+            }
+            for (const [propName, requirement] of Object.entries(targetRequirements || {})) {
+                if (!requirement ||
+                    typeof requirement !== "object" ||
+                    Array.isArray(requirement) ||
+                    (requirement.elements !== undefined &&
+                        (!Array.isArray(requirement.elements) ||
+                            !requirement.elements.every((item) => typeof item === "string"))) ||
+                    (requirement.roles !== undefined &&
+                        (!Array.isArray(requirement.roles) ||
+                            !requirement.roles.every((item) => typeof item === "string")))) {
+                    throw new Error(`${prefix}.evaluation.targetRequirements.${propName} must contain string elements and roles`);
+                }
+            }
+        }
+        return {
+            ...rule,
+            evaluation: {
+                ...rule.evaluation,
+                boundaryCheck: rule.evaluation?.boundaryCheck || "restSpreadOrForwardRef",
+            },
+        };
+    });
+    return {
+        ...input,
+        rules,
+    };
+}

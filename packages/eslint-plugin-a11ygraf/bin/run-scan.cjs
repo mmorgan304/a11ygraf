@@ -32,20 +32,31 @@ async function run() {
   process.chdir(absoluteTarget);
 
   const pluginPath = path.resolve(__dirname, "../dist/index.js");
-  const plugin = require(pluginPath);
+  const pluginModule = require(pluginPath);
 
   const customRulesPath = path.join(absoluteTarget, "a11y-barrier-rules.json");
-  const barrierRules = fs.existsSync(customRulesPath)
-    ? JSON.parse(fs.readFileSync(customRulesPath, "utf-8"))
-    : {
-        rules: [
-          {
-            id: "aria-passthrough",
-            name: "ARIA Attribute Passthrough",
-            match: { componentPattern: "^[A-Z]", triggerAttributes: ["aria-*", "id", "role"] }
-          }
-        ]
-      };
+  const rulesPath = fs.existsSync(customRulesPath)
+    ? customRulesPath
+    : path.resolve(__dirname, "../dist/a11y-barrier-rules.json");
+  let barrierRules;
+  try {
+    barrierRules = pluginModule.validateRulesConfig(
+      JSON.parse(fs.readFileSync(rulesPath, "utf-8"))
+    );
+  } catch (error) {
+    throw new Error(
+      `Invalid accessibility rules file "${rulesPath}": ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+  const plugin = pluginModule.createConfiguredPlugin(barrierRules);
+  const configuredRules = Object.fromEntries(
+    barrierRules.rules.map((rule) => [
+      `a11ygraf/${rule.id}`,
+      rule.severity === "warning" ? "warn" : "error",
+    ])
+  );
 
   const eslint = new ESLint({
     cwd: absoluteTarget,
@@ -62,26 +73,34 @@ async function run() {
           },
         },
         plugins: { a11ygraf: plugin },
-        rules: { "a11ygraf/aria-passthrough": "error" },
+        rules: configuredRules,
       },
     ],
   });
 
   console.log(`[a11ygraf] Scanning: ${absoluteTarget}`);
-  const results = await eslint.lintFiles(["**/*.tsx", "**/*.ts"]);
+  const results = await eslint.lintFiles(["**/*.{ts,tsx}"]);
 
   let violations = 0;
+  let warnings = 0;
   results.forEach((result) => {
     const a11yMsgs = result.messages.filter((m) => m.ruleId && m.ruleId.startsWith("a11ygraf/"));
     if (a11yMsgs.length > 0) {
-      violations += a11yMsgs.length;
-      console.log(`\n❌ Violation in: ${path.relative(absoluteTarget, result.filePath)}`);
-      a11yMsgs.forEach((m) => console.log(`   └─ Line ${m.line}:${m.column} -> ${m.message}`));
+      violations += a11yMsgs.filter((message) => message.severity === 2).length;
+      warnings += a11yMsgs.filter((message) => message.severity === 1).length;
+      console.log(`\nFindings in: ${path.relative(absoluteTarget, result.filePath)}`);
+      a11yMsgs.forEach((m) =>
+        console.log(
+          `   └─ ${m.severity === 1 ? "⚠️ Warning" : "❌ Violation"} at ${m.line}:${m.column} -> ${m.message}`
+        )
+      );
     }
   });
 
-  console.log(`\n[a11ygraf] Completed. ${violations} violation(s) found.`);
-  const graphSummary = plugin.getGraphSummary?.();
+  console.log(
+    `\n[a11ygraf] Completed. ${violations} violation(s) and ${warnings} warning(s) found.`
+  );
+  const graphSummary = pluginModule.getGraphSummary?.();
   if (graphSummary?.unverified > 0) {
     console.log(
       `[a11ygraf] ${graphSummary.unverified} component boundary/boundaries could not be verified (not included in violations).`
@@ -94,4 +113,7 @@ async function run() {
   }
 }
 
-run().catch(console.error);
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

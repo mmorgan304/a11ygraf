@@ -1,4 +1,16 @@
+import { validateRulesConfig } from "./barrier-reader.js";
 import { getGraphSummary } from "./graph-exporter.js";
+export declare const defaultRulesConfig: import("./barrier-rule-config.js").BarrierRulesConfig;
+export declare function createConfiguredPlugin(input: unknown): {
+    meta: {
+        name: string;
+        version: string;
+    };
+    rules: {
+        "aria-passthrough": import("eslint").Rule.RuleModule;
+    };
+    configs: {};
+};
 export declare const rules: {
     "aria-passthrough": import("eslint").Rule.RuleModule;
 };
@@ -31,5 +43,5 @@ export declare const configs: {
         };
     };
 };
-export { getGraphSummary };
+export { getGraphSummary, validateRulesConfig };
 export default plugin;

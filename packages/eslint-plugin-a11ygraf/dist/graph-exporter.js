@@ -19,6 +19,8 @@ export function registerGraphExporter() {
         return;
     isExitHookRegistered = true;
     process.on("beforeExit", () => {
+        if (process.env.A11YGRAF_DISABLE_GRAPH_EXPORT === "1")
+            return;
         if (graphStore.nodes.size === 0)
             return;
         const outputPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../visualizer-dashboard/public/graph-data.json");

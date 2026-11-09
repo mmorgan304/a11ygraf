@@ -1,0 +1,210 @@
+# a11ygraf
+
+a11ygraf is a static-analysis tool for finding accessibility barriers that can
+appear when a UI component accepts accessibility attributes but does not pass
+them through to the DOM element that needs them. It is designed to scan
+TypeScript and TSX projects and visualize component call sites and their
+boundaries.
+
+The project contains:
+
+- **ESLint plugin** — inspects component definitions and JSX call sites.
+- **Runtime rules file** — defines which components and attributes are checked,
+  how strict the checks are, and what findings say.
+- **Graph visualizer dashboard** — displays the scan's component relationships
+  and their pass, violation, or unverified status.
+
+## What a11ygraf checks
+
+a11ygraf follows accessibility-related props across a component boundary. For
+example, a caller may provide `aria-label` to a custom input component, but the
+component may fail to pass that value to an `<input>` or other appropriate DOM
+target.
+
+The analyzer distinguishes three outcomes:
+
+- **Forwarded** — static analysis found the configured prop reaching an
+  acceptable target.
+- **Blocked** — analysis found a supported component boundary where the
+  configured prop is not forwarded as required. This is reported as a
+  violation or warning according to the rule severity.
+- **Unverified** — the analyzer could not confidently resolve or inspect the
+  boundary. Unverified results are shown separately and are not counted as
+  confirmed violations.
+
+The analysis is static and intentionally conservative. It supports common
+function components, JSX, statically declared prop objects, and some local
+component imports. Dynamic spreads, unsupported component shapes, unresolved
+imports, and rendering patterns outside the analyzer's supported subset may
+remain unverified. A pass result is not a substitute for accessibility testing
+in a browser or assistive technology.
+
+## Requirements
+
+- Node.js and npm.
+- A TypeScript or TSX project to scan.
+- The dashboard is optional; the CLI can report findings without it.
+
+## Build and test this repository
+
+From the repository root:
+
+```sh
+npm install
+npm run build:plugin
+npm test --workspace=packages/eslint-plugin-a11ygraf
+```
+
+Build the dashboard separately when needed:
+
+```sh
+npm run build:dashboard
+```
+
+## Scan a project
+
+Run the scanner with a path to the project directory:
+
+```sh
+node packages/eslint-plugin-a11ygraf/bin/run-scan.cjs C:/path/to/project
+```
+
+If the target path is omitted, the current working directory is scanned:
+
+```sh
+node packages/eslint-plugin-a11ygraf/bin/run-scan.cjs
+```
+
+The CLI currently lints `*.ts` and `*.tsx` files. It prints findings by file,
+then reports the number of violations and warnings. It also reports
+unverified-boundary counts separately.
+
+### View the graph
+
+Start the dashboard in another terminal from the repository root:
+
+```sh
+npm run dev
+```
+
+Then run a scan. The graph is written to
+`packages/visualizer-dashboard/public/graph-data.json`. Open the dashboard URL
+printed by the development server (usually `http://localhost:5173`).
+
+Alternatively, pass `--ui` to the scanner to ask it to open that URL after the
+scan:
+
+```sh
+node packages/eslint-plugin-a11ygraf/bin/run-scan.cjs C:/path/to/project --ui
+```
+
+`--ui` opens the dashboard; it does not start the dashboard server. A scan
+updates the repository's graph-data file, so keep or copy any graph data you
+want to preserve before running another scan.
+
+## Runtime barrier rules
+
+The scanner looks for `a11y-barrier-rules.json` at the root of the project being
+scanned. It reads and validates the file at scan time, so a target project can
+customize its rules without rebuilding a11ygraf. When no project rules file is
+present, the packaged rules are used.
+
+A project rules file **replaces** the packaged rule set; the two are not
+merged. The top-level `rules` property must be an array. The packaged rules and
+their defaults are in
+[`src/a11y-barrier-rules.json`](./src/a11y-barrier-rules.json).
+
+### Rule fields
+
+Each rule supports:
+
+- `id`: unique kebab-case identifier used as the ESLint rule ID.
+- `name`: human-readable name used in graph details.
+- `severity`: `"error"` or `"warning"`.
+- `description` (optional): human-readable explanation of the rule.
+- `match.componentPattern`: JavaScript regular expression matched against a
+  component's JSX name.
+- `match.triggerAttributes`: attribute names or prefix wildcard patterns such
+  as `"aria-*"`.
+- `match.excludeAttributes` (optional): matching attributes to ignore for this
+  rule. Useful when a more specific rule handles them.
+- `message`: report text. `{{tagName}}` and `{{matchedProps}}` are replaced
+  with the matched component and triggering attributes.
+- `evaluation.boundaryCheck` (optional):
+  - `"restSpreadOrForwardRef"` (default): checks rest-prop or props-object
+    forwarding, as well as explicitly bound triggering attributes.
+  - `"explicitPropBinding"`: checks that each triggering attribute is bound to
+    a target directly.
+- `evaluation.requiredTargetProps` (optional): restricts explicit target checks
+  to listed properties.
+- `evaluation.definitionCheck` (optional): `"restPropsPassthrough"` also checks
+  matching component definitions that accept rest props, even without a
+  triggering call site.
+- `evaluation.targetRequirements` (optional): map attribute names to target
+  requirements. Each entry can list allowed intrinsic `elements` and/or ARIA
+  `roles`. If both are provided, a match in either list is accepted. If no
+  entry is configured for a prop, no additional element or role restriction is
+  applied.
+
+The scanner rejects malformed configurations with an error identifying the
+invalid field. Component patterns are JavaScript regular expressions;
+attribute patterns support exact names and a trailing `*` prefix wildcard.
+
+### Example
+
+This example checks `aria-label` on custom components and warns when the
+attribute does not reach an `<input>` or a target with the `textbox` role:
+
+```json
+{
+  "version": "1.0",
+  "rules": [
+    {
+      "id": "input-label-passthrough",
+      "name": "Input label passthrough",
+      "severity": "warning",
+      "description": "Ensure the accessible name reaches an input target.",
+      "match": {
+        "componentPattern": "^CustomInput$",
+        "triggerAttributes": ["aria-label"]
+      },
+      "evaluation": {
+        "boundaryCheck": "explicitPropBinding",
+        "requiredTargetProps": ["aria-label"],
+        "targetRequirements": {
+          "aria-label": {
+            "elements": ["input"],
+            "roles": ["textbox"]
+          }
+        }
+      },
+      "message": "{{tagName}} does not forward {{matchedProps}} to an input target."
+    }
+  ]
+}
+```
+
+## Using the ESLint plugin directly
+
+The package exports a conventional ESLint plugin and recommended configuration
+for projects that configure ESLint themselves. The scanner is the supported
+path for per-project runtime rules: it loads the target's JSON and constructs a
+configured plugin for that run. Direct plugin imports use the packaged default
+rules unless the caller constructs a plugin with
+`createConfiguredPlugin(config)` and registers the resulting rule IDs.
+
+## Repository layout
+
+```text
+packages/
+  eslint-plugin-a11ygraf/
+    bin/       CLI scanner
+    src/       ESLint rule, configuration validation, and boundary analysis
+    test/      Rule and CLI integration tests
+  visualizer-dashboard/
+    public/    Generated graph data
+    src/       Graph visualizer UI
+```
+
+The package build compiles TypeScript from `src/` into `dist/`; the scanner
+loads the compiled plugin from there.

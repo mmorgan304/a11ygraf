@@ -16,7 +16,7 @@ type Position = Node["position"];
 
 export const GraphVisualizer: React.FC = () => {
   const [graphData, setGraphData] = useState<GraphData>({ nodes: [], edges: [] });
-  const [showViolationsOnly, setShowViolationsOnly] = useState(false);
+  const [viewMode, setViewMode] = useState<"all" | "violations" | "unverified">("all");
   const [showIsolatedFiles, setShowIsolatedFiles] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([]);
@@ -65,14 +65,14 @@ export const GraphVisualizer: React.FC = () => {
   const graphView = useMemo(
     () =>
       createGraphView(graphData, {
-        showViolationsOnly,
+        mode: viewMode,
         showIsolatedFiles,
         expandedFiles,
         clusterOffsets,
       }),
     [
       graphData,
-      showViolationsOnly,
+      viewMode,
       showIsolatedFiles,
       expandedFiles,
       clusterOffsets,
@@ -81,7 +81,7 @@ export const GraphVisualizer: React.FC = () => {
 
   const handleNodeClick = (_: React.MouseEvent, node: Node) => {
     const filePath = node.data.clusterKey;
-    if (typeof filePath !== "string" || showViolationsOnly) return;
+    if (typeof filePath !== "string" || viewMode !== "all") return;
 
     setExpandedFiles((current) => {
       const next = new Set(current);
@@ -93,7 +93,7 @@ export const GraphVisualizer: React.FC = () => {
 
   const handleNodeDragStart = (_: MouseEvent | TouchEvent, node: Node) => {
     const filePath = node.data.clusterKey;
-    if (typeof filePath !== "string" || showViolationsOnly) {
+    if (typeof filePath !== "string" || viewMode !== "all") {
       clusterDragStart.current = null;
       return;
     }
@@ -190,9 +190,9 @@ export const GraphVisualizer: React.FC = () => {
         totalUnverified={graphView.totalUnverified}
         hiddenIsolatedNodes={graphView.hiddenIsolatedNodes}
         loadError={loadError}
-        showViolationsOnly={showViolationsOnly}
+        viewMode={viewMode}
         showIsolatedFiles={showIsolatedFiles}
-        onToggleViolations={() => setShowViolationsOnly((current) => !current)}
+        onChangeViewMode={setViewMode}
         onToggleIsolatedFiles={() =>
           setShowIsolatedFiles((current) => !current)
         }

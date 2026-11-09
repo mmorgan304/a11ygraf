@@ -1,6 +1,33 @@
-import barrierRule from "./barrier-reader.js";
+import barrierRule, {
+  createBarrierRule,
+  validateRulesConfig,
+} from "./barrier-reader.js";
 import rulesConfig from "./a11y-barrier-rules.json" with { type: "json" };
 import { getGraphSummary } from "./graph-exporter.js";
+
+export const defaultRulesConfig = validateRulesConfig(rulesConfig);
+
+export function createConfiguredPlugin(input: unknown) {
+  const config = validateRulesConfig(input);
+  const configuredRules = Object.fromEntries(
+    config.rules.map((ruleSpec) => [
+      ruleSpec.id,
+      createBarrierRule([ruleSpec]),
+    ])
+  );
+  const legacyRule = createBarrierRule(config.rules);
+  return {
+    meta: {
+      name: "eslint-plugin-a11ygraf",
+      version: "1.0.0",
+    },
+    rules: {
+      "aria-passthrough": legacyRule,
+      ...configuredRules,
+    },
+    configs: {},
+  };
+}
 
 // 1. Top-level named export required for ESLint v8 (.eslintrc.json)
 export const rules = {
@@ -29,6 +56,6 @@ export const configs = {
   },
 };
 
-export { getGraphSummary };
+export { getGraphSummary, validateRulesConfig };
 
 export default plugin;

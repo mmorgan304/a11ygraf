@@ -7,9 +7,9 @@ interface GraphVisualizerToolbarProps {
   totalUnverified: number;
   hiddenIsolatedNodes: number;
   loadError: string | null;
-  showViolationsOnly: boolean;
+  viewMode: "all" | "violations" | "unverified";
   showIsolatedFiles: boolean;
-  onToggleViolations: () => void;
+  onChangeViewMode: (mode: "all" | "violations" | "unverified") => void;
   onToggleIsolatedFiles: () => void;
   onFileUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }
@@ -29,9 +29,9 @@ export const GraphVisualizerToolbar: React.FC<GraphVisualizerToolbarProps> = ({
   totalUnverified,
   hiddenIsolatedNodes,
   loadError,
-  showViolationsOnly,
+  viewMode,
   showIsolatedFiles,
-  onToggleViolations,
+  onChangeViewMode,
   onToggleIsolatedFiles,
   onFileUpload,
 }) => (
@@ -65,20 +65,35 @@ export const GraphVisualizerToolbar: React.FC<GraphVisualizerToolbarProps> = ({
       </span>
     </div>
 
-    <button
-      onClick={onToggleViolations}
-      aria-pressed={showViolationsOnly}
-      style={{
-        ...buttonStyle,
-        color: showViolationsOnly ? "#ffffff" : "#ef4444",
-        backgroundColor: showViolationsOnly ? "#ef4444" : "#fef2f2",
-        border: "1px solid #ef4444",
-      }}
-    >
-      {showViolationsOnly ? "⚠️ Violations Only" : "👁️ All Nodes"}
-    </button>
+    <div role="group" aria-label="Graph view" style={{ display: "flex", gap: "4px" }}>
+      {(
+        [
+          ["violations", `Violations (${totalViolations})`],
+          ["unverified", `Unresolved (${totalUnverified})`],
+          ["all", "All Nodes"],
+        ] as const
+      ).map(([mode, label]) => {
+        const selected = viewMode === mode;
+        const color = mode === "violations" ? "#ef4444" : mode === "unverified" ? "#d97706" : "#475569";
+        return (
+          <button
+            key={mode}
+            onClick={() => onChangeViewMode(mode)}
+            aria-pressed={selected}
+            style={{
+              ...buttonStyle,
+              color: selected ? "#ffffff" : color,
+              backgroundColor: selected ? color : "#f8fafc",
+              border: `1px solid ${color}`,
+            }}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
 
-    {!showViolationsOnly && (
+    {viewMode === "all" && (
       <button
         onClick={onToggleIsolatedFiles}
         aria-pressed={showIsolatedFiles}

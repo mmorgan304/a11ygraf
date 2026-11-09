@@ -3,7 +3,7 @@ import type * as ESTree from "estree";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse } from "@typescript-eslint/parser";
-import rulesConfig from "./a11y-barrier-rules.json" with {type: "json"};
+import rulesConfig from "./a11y-barrier-rules.json" with { type: "json" };
 import { registerGraphExporter, recordNode, recordEdge } from "./graph-exporter.js";
 
 // --- Rule Specification Interface ---
@@ -17,7 +17,6 @@ export interface BarrierRule {
   };
   evaluation?: {
     boundaryCheck?: "restSpread" | "explicitBinding" | string;
-    allowImportedBoundaries?: boolean;
   };
   description?: string;
   message: string;
@@ -65,9 +64,12 @@ interface ESLintScope {
   upper: ESLintScope | null;
 }
 
-interface BoundaryEvaluationResult {
-  isForwarding: boolean;
+export type BoundaryStatus = "forwarded" | "blocked" | "unverified";
+
+export interface BoundaryEvaluationResult {
+  status: BoundaryStatus;
   definitionFilePath: string;
+  reason?: string;
 }
 
 // --- Main ESLint RuleModule ---
@@ -83,25 +85,86 @@ const rule: Rule.RuleModule = {
     registerGraphExporter();
     const currentFilePath = context.filename;
 
+    const safeCurrentFilePath =
+      currentFilePath ||
+      context.filename ||
+      (typeof (context as any).getFilename === "function"
+        ? (context as any).getFilename()
+        : "") ||
+      "UnknownFile.tsx";
+
+    function auditComponentDefinition(fnNode: ESTree.Function) {
+      const parent = (fnNode as any).parent;
+      let componentName: string | undefined;
+
+      if (fnNode.type === "FunctionDeclaration" && fnNode.id?.name) {
+        componentName = fnNode.id.name;
+      } else if (parent && parent.type === "VariableDeclarator" && parent.id?.type === "Identifier") {
+        componentName = parent.id.name;
+      }
+
+      if (!componentName || !/^[A-Z]/.test(componentName)) return;
+
+      const firstParam = fnNode.params?.[0];
+      if (!firstParam || firstParam.type !== "ObjectPattern") return;
+
+      const restProp = firstParam.properties?.find((p) => p.type === "RestElement");
+      if (!restProp) return;
+
+      const evaluation = checkComponentPassthrough(
+        fnNode as unknown as ESTree.Node,
+        []
+      );
+      if (evaluation.status === "unverified") return;
+
+      const componentId = `${safeCurrentFilePath}::${componentName}`;
+      const defFileName = path.basename(safeCurrentFilePath);
+
+      recordNode({
+        id: componentId,
+        label: `${componentName} (${defFileName})`,
+        type: "component",
+        filePath: safeCurrentFilePath,
+        status: evaluation.status === "forwarded" ? "pass" : "violation",
+        failureReason:
+          evaluation.status === "blocked"
+            ? "missing-prop-passthrough: rest props dropped in render branch"
+            : undefined,
+      });
+
+      if (evaluation.status === "blocked") {
+        context.report({
+          node: fnNode as unknown as Rule.Node,
+          messageId: "missing-prop-passthrough",
+          data: {
+            tagName: componentName,
+            matchedProps: "rest props (...props)",
+          },
+        });
+      }
+    }
+
     return {
-JSXOpeningElement(node: Rule.Node) {
+      // 1. Direct Component Definition Audit (Fires when linting component files directly)
+      FunctionDeclaration(node: Rule.Node) {
+        auditComponentDefinition(node as unknown as ESTree.FunctionDeclaration);
+      },
+      FunctionExpression(node: Rule.Node) {
+        auditComponentDefinition(node as unknown as ESTree.FunctionExpression);
+      },
+      ArrowFunctionExpression(node: Rule.Node) {
+        auditComponentDefinition(node as unknown as ESTree.ArrowFunctionExpression);
+      },
+
+      // 2. Call-site & Boundary Traversal Auditor
+      JSXOpeningElement(node: Rule.Node) {
         const jsxNode = node as unknown as JSXOpeningElementNode;
         const tagName = jsxNode.name?.name;
         if (!tagName) return;
 
-        // Safely extract current file path across ESLint versions
-        const safeCurrentFilePath =
-          currentFilePath ||
-          context.filename ||
-          (typeof (context as any).getFilename === "function"
-            ? (context as any).getFilename()
-            : "") ||
-          "UnknownFile.tsx";
-
         for (const ruleSpec of rulesConfig.rules as BarrierRule[]) {
           if (!new RegExp(ruleSpec.match.componentPattern).test(tagName)) continue;
 
-          // Extract matching prop names with strict type narrowing
           const matchedProps = jsxNode.attributes
             .filter((attr): attr is JSXAttributeNode => attr.type === "JSXAttribute")
             .map((attr) => attr.name?.name)
@@ -118,17 +181,14 @@ JSXOpeningElement(node: Rule.Node) {
 
           if (matchedProps.length === 0) continue;
 
-          // 1. Evaluate component boundary across local scope OR imported file AST
-          const { isForwarding, definitionFilePath } = evaluateBoundaryPassthrough(
+          const evaluation = evaluateBoundaryPassthrough(
             context,
             node,
             tagName,
-            matchedProps,
-            ruleSpec
+            matchedProps
           );
-
-          // Fall back safely if definitionFilePath or safeCurrentFilePath is undefined
-          const safeDefFilePath = definitionFilePath || safeCurrentFilePath;
+          const safeDefFilePath =
+            evaluation.definitionFilePath || safeCurrentFilePath;
           const callerId = `${safeCurrentFilePath}::Caller`;
           const componentId = `${safeDefFilePath}::${tagName}`;
           const defFileName = path.basename(safeDefFilePath || "");
@@ -146,10 +206,18 @@ JSXOpeningElement(node: Rule.Node) {
             label: `${tagName} (${defFileName})`,
             type: "component",
             filePath: safeDefFilePath,
-            status: isForwarding ? "pass" : "violation",
-            failureReason: isForwarding
-              ? undefined
-              : `${ruleSpec.name}: missing passthrough for [${matchedProps.join(", ")}]`,
+            status:
+              evaluation.status === "forwarded"
+                ? "pass"
+                : evaluation.status === "blocked"
+                ? "violation"
+                : "unverified",
+            failureReason:
+              evaluation.status === "blocked"
+                ? `${ruleSpec.name}: missing passthrough for [${matchedProps.join(", ")}]`
+                : evaluation.status === "unverified"
+                ? `${ruleSpec.name}: ${evaluation.reason || "boundary could not be analyzed"}`
+                : undefined,
           });
 
           recordEdge({
@@ -157,13 +225,17 @@ JSXOpeningElement(node: Rule.Node) {
             source: callerId,
             target: componentId,
             passedAttributes: matchedProps,
-            passthroughStatus: isForwarding ? "forwarded" : "swallowed",
+            passthroughStatus:
+              evaluation.status === "forwarded"
+                ? "forwarded"
+                : evaluation.status === "blocked"
+                ? "swallowed"
+                : "unverified",
             line: node.loc?.start.line,
             column: node.loc?.start.column,
           });
 
-          // 3. Report ESLint Violation
-          if (!isForwarding) {
+          if (evaluation.status === "blocked") {
             context.report({
               node,
               messageId: ruleSpec.id,
@@ -185,12 +257,10 @@ function evaluateBoundaryPassthrough(
   context: Rule.RuleContext,
   node: Rule.Node,
   tagName: string,
-  matchedProps: string[],
-  ruleSpec: BarrierRule
+  matchedProps: string[]
 ): BoundaryEvaluationResult {
   const currentFilePath = context.filename || (context as any).getFilename?.();
 
-  // Safely retrieve scope across ESLint < 8.40 and ESLint >= 8.40 / 9.x
   const sourceCode = context.sourceCode || (context as any).getSourceCode?.();
   let currentScope = (
     typeof (context as any).getScope === "function"
@@ -209,7 +279,11 @@ function evaluateBoundaryPassthrough(
   }
 
   if (!variable || !variable.defs || variable.defs.length === 0) {
-    return { isForwarding: false, definitionFilePath: currentFilePath };
+    return {
+      status: "unverified",
+      definitionFilePath: currentFilePath,
+      reason: "component definition could not be resolved",
+    };
   }
 
   const defNode = variable.defs[0].node as Rule.Node & {
@@ -217,7 +291,6 @@ function evaluateBoundaryPassthrough(
     imported?: { name?: string };
   };
 
-  // If component is imported from another file, cross-reference that file's AST
   if (defNode.type === "ImportSpecifier" || defNode.type === "ImportDefaultSpecifier") {
     const importSource = defNode.parent?.source?.value;
     if (importSource && typeof importSource === "string") {
@@ -230,34 +303,37 @@ function evaluateBoundaryPassthrough(
         currentFilePath,
         importSource,
         importedName,
-        matchedProps,
-        ruleSpec
+        matchedProps
       );
     }
     return {
-      isForwarding: ruleSpec.evaluation?.allowImportedBoundaries ?? false,
+      status: "unverified",
       definitionFilePath: currentFilePath,
+      reason: "import source could not be read from the component import",
     };
   }
 
   return {
-    isForwarding: checkComponentPassthrough(defNode as unknown as ESTree.Node, matchedProps),
+    ...checkComponentPassthrough(
+      defNode as unknown as ESTree.Node,
+      matchedProps
+    ),
     definitionFilePath: currentFilePath,
   };
 }
 
-function resolveAndEvaluateImportedComponent(
+export function resolveAndEvaluateImportedComponent(
   currentFilePath: string,
   importSource: string,
   exportedName: string,
-  matchedProps: string[],
-  ruleSpec: BarrierRule
+  matchedProps: string[]
 ): BoundaryEvaluationResult {
   const resolvedPath = resolveFilePath(path.dirname(currentFilePath), importSource);
   if (!resolvedPath) {
     return {
-      isForwarding: ruleSpec.evaluation?.allowImportedBoundaries ?? false,
+      status: "unverified",
       definitionFilePath: currentFilePath,
+      reason: `import "${importSource}" could not be resolved`,
     };
   }
 
@@ -273,18 +349,24 @@ function resolveAndEvaluateImportedComponent(
 
     if (candidateNode) {
       return {
-        isForwarding: checkComponentPassthrough(candidateNode, matchedProps),
+        ...checkComponentPassthrough(candidateNode, matchedProps),
         definitionFilePath: resolvedPath,
       };
     }
-  } catch {
-    // If parsing fails, fall back to default
+    return {
+      status: "unverified",
+      definitionFilePath: resolvedPath,
+      reason: `component "${exportedName}" was not found as a supported export`,
+    };
+  } catch (error) {
+    return {
+      status: "unverified",
+      definitionFilePath: resolvedPath,
+      reason: `imported component could not be parsed: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
   }
-
-  return {
-    isForwarding: ruleSpec.evaluation?.allowImportedBoundaries ?? false,
-    definitionFilePath: resolvedPath,
-  };
 }
 
 function findComponentNodeInAST(ast: ESTree.Program, exportedName: string): ESTree.Node | null {
@@ -332,43 +414,228 @@ function resolveFilePath(baseDir: string, relativePath: string): string | null {
   return null;
 }
 
-function checkComponentPassthrough(defNode: ESTree.Node, matchedProps: string[]): boolean {
+export function checkComponentPassthrough(
+  defNode: ESTree.Node,
+  matchedProps: string[]
+): Pick<BoundaryEvaluationResult, "status" | "reason"> {
   const fnNode = getFunctionNode(defNode);
-  if (!fnNode || !fnNode.params || fnNode.params.length === 0) return false;
+  if (!fnNode) {
+    return {
+      status: "unverified",
+      reason: "component definition is not a supported function",
+    };
+  }
+  if (!fnNode.params || fnNode.params.length === 0) {
+    return { status: "blocked" };
+  }
 
   const firstParam = fnNode.params[0];
 
-  // Case 1: Undestructured props parameter (e.g. (props) => ... or (props, ref) => ...)
+  // Case 1: Undestructured props parameter (e.g. (props) => ...)
   if (firstParam.type === "Identifier") {
-    return true;
+    const propsName = firstParam.name;
+    const returnStatements = getComponentReturnStatements(fnNode.body);
+    if (returnStatements.length === 0) {
+      return {
+        status: "unverified",
+        reason: "component has no return expression to inspect",
+      };
+    }
+
+    const forwardsEveryReturn = returnStatements.every((ret) => {
+      if (!ret.argument) return true;
+      return hasSpreadOrUsageInJSX(ret.argument, propsName, matchedProps);
+    });
+    return { status: forwardsEveryReturn ? "forwarded" : "blocked" };
   }
 
-  // Case 2: Destructured props object (e.g. ({ htmlFor, id, ...props }) => ...)
+  // Case 2: Destructured props object (e.g. ({ className, ...props }) => ...)
   if (firstParam.type === "ObjectPattern" && firstParam.properties) {
-    // 2a. Check for rest parameter spread (...props)
-    const hasRestElement = firstParam.properties.some((prop) => prop.type === "RestElement");
-    if (hasRestElement) return true;
+    const restProp = firstParam.properties.find((prop) => prop.type === "RestElement") as ESTree.RestElement | undefined;
 
-    // 2b. Check for explicit destructuring & forwarding of ALL matched trigger attributes
-    const destructuredPropNames = new Set<string>();
-    for (const prop of firstParam.properties) {
-      if (prop.type === "Property" && prop.key.type === "Identifier") {
-        destructuredPropNames.add(prop.key.name);
+    if (restProp && restProp.argument && restProp.argument.type === "Identifier") {
+      const restParamName = restProp.argument.name;
+      const returnStatements = getComponentReturnStatements(fnNode.body);
+      if (returnStatements.length === 0) {
+        return {
+          status: "unverified",
+          reason: "component has no return expression to inspect",
+        };
+      }
+
+      // Verify EVERY return statement forwards the rest parameter
+      const forwardsEveryReturn = returnStatements.every((ret) => {
+        if (!ret.argument) return true;
+        // Allow return null / undefined as valid non-rendering branches
+        if (ret.argument.type === "Literal" && ret.argument.value === null) return true;
+        if (ret.argument.type === "Identifier" && ret.argument.name === "undefined") return true;
+
+        return hasSpreadInJSX(ret.argument, restParamName);
+      });
+      return { status: forwardsEveryReturn ? "forwarded" : "blocked" };
+    }
+
+    if (matchedProps.length > 0) {
+      const destructuredPropNames = new Set<string>();
+      for (const prop of firstParam.properties) {
+        if (prop.type === "Property" && prop.key && prop.key.type === "Identifier") {
+          destructuredPropNames.add(prop.key.name);
+        }
+      }
+
+      const allPropsDestructured = matchedProps.every((propName) =>
+        destructuredPropNames.has(propName)
+      );
+
+      if (!allPropsDestructured) return { status: "blocked" };
+
+      const returnStatements = getComponentReturnStatements(fnNode.body);
+      if (returnStatements.length === 0) {
+        return {
+          status: "unverified",
+          reason: "component has no return expression to inspect",
+        };
+      }
+
+      const forwardsEveryReturn = returnStatements.every((ret) => {
+        if (!ret.argument) return true;
+        return matchedProps.every((propName) =>
+          hasExplicitPropInJSX(ret.argument!, propName)
+        );
+      });
+      return { status: forwardsEveryReturn ? "forwarded" : "blocked" };
+    }
+  }
+
+  return {
+    status: "unverified",
+    reason: "component parameter shape is not supported",
+  };
+}
+
+function getComponentReturnStatements(body: ESTree.Node): ESTree.ReturnStatement[] {
+  const returns: ESTree.ReturnStatement[] = [];
+
+  function walk(node: ESTree.Node | null | undefined) {
+    if (!node) return;
+
+    if (node.type === "ReturnStatement") {
+      returns.push(node as ESTree.ReturnStatement);
+      return;
+    }
+
+    // Do NOT enter nested function bodies (callbacks, event handlers, etc.)
+    if (
+      node.type === "FunctionDeclaration" ||
+      node.type === "FunctionExpression" ||
+      node.type === "ArrowFunctionExpression"
+    ) {
+      return;
+    }
+
+    for (const key of Object.keys(node)) {
+      if (key === "parent" || key === "loc" || key === "range" || key === "leadingComments" || key === "trailingComments") continue;
+      const child = (node as any)[key];
+      if (Array.isArray(child)) {
+        for (const item of child) {
+          if (item && typeof item === "object" && typeof item.type === "string") {
+            walk(item);
+          }
+        }
+      } else if (child && typeof child === "object" && typeof child.type === "string") {
+        walk(child);
+      }
+    }
+  }
+
+  if (body.type === "BlockStatement") {
+    walk(body);
+  } else {
+    returns.push({
+      type: "ReturnStatement",
+      argument: body,
+    } as unknown as ESTree.ReturnStatement);
+  }
+
+  return returns;
+}
+
+function hasSpreadInJSX(node: ESTree.Node, restParamName: string): boolean {
+  if (node.type === "ConditionalExpression") {
+    return (
+      hasSpreadInJSX(node.consequent, restParamName) &&
+      hasSpreadInJSX(node.alternate, restParamName)
+    );
+  }
+
+  let found = false;
+
+  function walk(current: ESTree.Node | null | undefined) {
+    if (!current || found) return;
+
+    if ((current as any).type === "JSXSpreadAttribute") {
+      const arg = (current as any).argument;
+      if (arg && arg.type === "Identifier" && arg.name === restParamName) {
+        found = true;
+        return;
       }
     }
 
-    const allPropsDestructured = matchedProps.every((propName) =>
-      destructuredPropNames.has(propName)
-    );
-
-    if (!allPropsDestructured) return false;
-
-    // Verify the destructured props are actually used inside the component body/JSX
-    const fnBodyString = JSON.stringify(fnNode.body);
-    return matchedProps.every((propName) => fnBodyString.includes(propName));
+    for (const key of Object.keys(current)) {
+      if (key === "parent" || key === "loc" || key === "range" || key === "leadingComments" || key === "trailingComments") continue;
+      const child = (current as any)[key];
+      if (Array.isArray(child)) {
+        for (const item of child) {
+          if (item && typeof item === "object" && typeof item.type === "string") {
+            walk(item);
+          }
+        }
+      } else if (child && typeof child === "object" && typeof child.type === "string") {
+        walk(child);
+      }
+    }
   }
 
-  return false;
+  walk(node);
+  return found;
+}
+
+function hasExplicitPropInJSX(node: ESTree.Node, propName: string): boolean {
+  let found = false;
+
+  function walk(current: ESTree.Node | null | undefined) {
+    if (!current || found) return;
+
+    if (current.type as any === "JSXAttribute") {
+      const attrName = (current as any).name;
+      if (attrName && attrName.type === "JSXIdentifier" && attrName.name === propName) {
+        found = true;
+        return;
+      }
+    }
+
+    for (const key of Object.keys(current)) {
+      if (key === "parent" || key === "loc" || key === "range" || key === "leadingComments" || key === "trailingComments") continue;
+      const child = (current as any)[key];
+      if (Array.isArray(child)) {
+        for (const item of child) {
+          if (item && typeof item === "object" && typeof item.type === "string") {
+            walk(item);
+          }
+        }
+      } else if (child && typeof child === "object" && typeof child.type === "string") {
+        walk(child);
+      }
+    }
+  }
+
+  walk(node);
+  return found;
+}
+
+function hasSpreadOrUsageInJSX(node: ESTree.Node, propsName: string, matchedProps: string[]): boolean {
+  if (hasSpreadInJSX(node, propsName)) return true;
+  return matchedProps.every((propName) => hasExplicitPropInJSX(node, propName));
 }
 
 function getFunctionNode(defNode: ESTree.Node | null | undefined): ESTree.Function | null {
@@ -390,7 +657,6 @@ function getFunctionNode(defNode: ESTree.Node | null | undefined): ESTree.Functi
     ) {
       return init as ESTree.Function;
     }
-    // Handle React.forwardRef((props, ref) => ...) or React.memo(...)
     if (init.type === "CallExpression" && init.arguments.length > 0) {
       const firstArg = init.arguments[0];
       if (

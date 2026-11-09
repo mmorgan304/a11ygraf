@@ -1,5 +1,6 @@
 import barrierRule from "./barrier-reader.js";
 import rulesConfig from "./a11y-barrier-rules.json" with { type: "json" };
+import { getGraphSummary } from "./graph-exporter.js";
 
 // 1. Top-level named export required for ESLint v8 (.eslintrc.json)
 export const rules = {
@@ -27,5 +28,7 @@ export const configs = {
     },
   },
 };
+
+export { getGraphSummary };
 
 export default plugin;

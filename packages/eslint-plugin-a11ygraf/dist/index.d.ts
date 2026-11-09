@@ -1,3 +1,4 @@
+import { getGraphSummary } from "./graph-exporter.js";
 export declare const rules: {
     "aria-passthrough": import("eslint").Rule.RuleModule;
 };
@@ -30,4 +31,5 @@ export declare const configs: {
         };
     };
 };
+export { getGraphSummary };
 export default plugin;

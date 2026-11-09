@@ -1,119 +1,222 @@
-import React, { useState, useMemo } from "react";
-import { ReactFlow, Background, Controls, MiniMap, MarkerType } from "@xyflow/react";
-import type { Node, Edge } from "@xyflow/react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Background,
+  Controls,
+  MiniMap,
+  ReactFlow,
+  useNodesState,
+} from "@xyflow/react";
+import type { Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import defaultGraphData from "../assets/graph-data.json";
+import { GraphVisualizerToolbar } from "./GraphVisualizerToolbar";
+import { createGraphView } from "./graphLayout";
+import type { GraphData } from "./graphLayout";
+
+type Position = Node["position"];
 
 export const GraphVisualizer: React.FC = () => {
-  const [graphData, setGraphData] = useState<any>(defaultGraphData);
+  const [graphData, setGraphData] = useState<GraphData>({ nodes: [], edges: [] });
+  const [showViolationsOnly, setShowViolationsOnly] = useState(false);
+  const [showIsolatedFiles, setShowIsolatedFiles] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([]);
+  const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
+  const [clusterOffsets, setClusterOffsets] = useState(
+    new Map<string, Position>()
+  );
+  const nodePositions = useRef(new Map<string, Position>());
+  const clusterDragStart = useRef<{
+    id: string;
+    filePath: string;
+    position: Position;
+  } | null>(null);
 
-  // File Loader for Live Demos
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  useEffect(() => {
+    fetch("/graph-data.json")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("graph-data.json not found in public folder");
+        }
+        return response.json() as Promise<GraphData>;
+      })
+      .then(setGraphData)
+      .catch((error: Error) => setLoadError(error.message));
+  }, []);
+
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = (loadEvent) => {
       try {
-        const parsed = JSON.parse(event.target?.result as string);
+        const parsed = JSON.parse(loadEvent.target?.result as string) as GraphData;
+        nodePositions.current.clear();
+        setClusterOffsets(new Map());
         setGraphData(parsed);
-      } catch (err) {
+        setLoadError(null);
+      } catch {
         alert("Invalid graph-data.json file.");
       }
     };
     reader.readAsText(file);
   };
 
-  const { nodes, edges } = useMemo(() => {
-    const rawNodes = graphData.nodes || [];
-    const rawEdges = graphData.edges || [];
+  const graphView = useMemo(
+    () =>
+      createGraphView(graphData, {
+        showViolationsOnly,
+        showIsolatedFiles,
+        expandedFiles,
+        clusterOffsets,
+      }),
+    [
+      graphData,
+      showViolationsOnly,
+      showIsolatedFiles,
+      expandedFiles,
+      clusterOffsets,
+    ]
+  );
 
-    const flowNodes: Node[] = rawNodes.map((n: any, index: number) => ({
-      id: n.id,
-      type: "default",
-      position: {
-        x: (index % 3) * 320 + 80,
-        y: Math.floor(index / 3) * 200 + 80,
-      },
-      data: {
-        label: `${n.label}\nStatus: ${n.status.toUpperCase()}`,
-      },
-      style: {
-        background: n.status === "pass" ? "#f0fdf4" : n.status === "violation" ? "#fef2f2" : "#f8fafc",
-        border: `2px solid ${n.status === "pass" ? "#22c55e" : n.status === "violation" ? "#ef4444" : "#64748b"}`,
-        borderRadius: "8px",
-        padding: "10px",
-        fontSize: "12px",
-      },
-    }));
+  const handleNodeClick = (_: React.MouseEvent, node: Node) => {
+    const filePath = node.data.clusterKey;
+    if (typeof filePath !== "string" || showViolationsOnly) return;
 
-    const flowEdges: Edge[] = rawEdges.map((e: any) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      animated: e.passthroughStatus === "swallowed",
-      label: e.passedAttributes.length > 0 ? `[${e.passedAttributes.join(", ")}]` : "",
-      style: {
-        stroke: e.passthroughStatus === "swallowed" ? "#ef4444" : "#22c55e",
-        strokeWidth: 2,
-      },
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-        color: e.passthroughStatus === "swallowed" ? "#ef4444" : "#22c55e",
-      },
-    }));
+    setExpandedFiles((current) => {
+      const next = new Set(current);
+      if (next.has(filePath)) next.delete(filePath);
+      else next.add(filePath);
+      return next;
+    });
+  };
 
-    return { nodes: flowNodes, edges: flowEdges };
-  }, [graphData]);
+  const handleNodeDragStart = (_: MouseEvent | TouchEvent, node: Node) => {
+    const filePath = node.data.clusterKey;
+    if (typeof filePath !== "string" || showViolationsOnly) {
+      clusterDragStart.current = null;
+      return;
+    }
+
+    clusterDragStart.current = {
+      id: node.id,
+      filePath,
+      position: node.position,
+    };
+  };
+
+  const handleNodeDragStop = (_: MouseEvent | TouchEvent, node: Node) => {
+    const dragStart = clusterDragStart.current;
+    clusterDragStart.current = null;
+    if (!dragStart || dragStart.id !== node.id) return;
+
+    const delta = {
+      x: node.position.x - dragStart.position.x,
+      y: node.position.y - dragStart.position.y,
+    };
+    if (delta.x === 0 && delta.y === 0) return;
+
+    setClusterOffsets((current) => {
+      const next = new Map(current);
+      const previous = next.get(dragStart.filePath) || { x: 0, y: 0 };
+      next.set(dragStart.filePath, {
+        x: previous.x + delta.x,
+        y: previous.y + delta.y,
+      });
+      return next;
+    });
+
+    const memberIds = new Set(
+      (graphData.nodes || [])
+        .filter((member) => {
+          const memberFile =
+            member.filePath || member.id.split("::")[0] || member.id;
+          return memberFile === dragStart.filePath;
+        })
+        .map((member) => member.id)
+    );
+    memberIds.forEach((id) => {
+      const position = nodePositions.current.get(id);
+      if (position) {
+        nodePositions.current.set(id, {
+          x: position.x + delta.x,
+          y: position.y + delta.y,
+        });
+      }
+    });
+
+    setFlowNodes((current) =>
+      current.map((member) =>
+        memberIds.has(member.id)
+          ? {
+              ...member,
+              position: {
+                x: member.position.x + delta.x,
+                y: member.position.y + delta.y,
+              },
+            }
+          : member
+      )
+    );
+  };
+
+  useEffect(() => {
+    setFlowNodes((currentNodes) => {
+      const currentPositions = new Map(
+        currentNodes.map((node) => [node.id, node.position])
+      );
+      return graphView.nodes.map((node) => ({
+        ...node,
+        position:
+          nodePositions.current.get(node.id) ||
+          currentPositions.get(node.id) ||
+          node.position,
+      }));
+    });
+  }, [graphView.nodes, setFlowNodes]);
+
+  useEffect(() => {
+    flowNodes.forEach((node) => {
+      nodePositions.current.set(node.id, node.position);
+    });
+  }, [flowNodes]);
 
   return (
     <div style={{ position: "absolute", inset: 0 }}>
-      {/* Top Floating Control Toolbar */}
-      <div
-        style={{
-          position: "absolute",
-          top: 16,
-          left: 16,
-          padding: "12px 18px",
-          background: "rgba(255, 255, 255, 0.95)",
-          borderRadius: "8px",
-          boxShadow: "0 4px 12px rgba(0, 0, 0, 0.15)",
-          zIndex: 10,
-          fontFamily: "sans-serif",
-          display: "flex",
-          gap: "16px",
-          alignItems: "center",
-        }}
-      >
-        <div>
-          <h3 style={{ margin: "0 0 4px 0", fontSize: "15px" }}>A11y Barrier Inspector</h3>
-          <span style={{ fontSize: "12px", color: "#64748b" }}>
-            Loaded Nodes: {nodes.length} | Edges: {edges.length}
-          </span>
-        </div>
+      <GraphVisualizerToolbar
+        nodeCount={graphView.nodes.length}
+        edgeCount={graphView.edges.length}
+        totalViolations={graphView.totalViolations}
+        totalUnverified={graphView.totalUnverified}
+        hiddenIsolatedNodes={graphView.hiddenIsolatedNodes}
+        loadError={loadError}
+        showViolationsOnly={showViolationsOnly}
+        showIsolatedFiles={showIsolatedFiles}
+        onToggleViolations={() => setShowViolationsOnly((current) => !current)}
+        onToggleIsolatedFiles={() =>
+          setShowIsolatedFiles((current) => !current)
+        }
+        onFileUpload={handleFileUpload}
+      />
 
-        {/* Load External graph-data.json */}
-        <label
-          style={{
-            padding: "6px 12px",
-            fontSize: "12px",
-            fontWeight: "bold",
-            color: "#ffffff",
-            backgroundColor: "#2563eb",
-            borderRadius: "4px",
-            cursor: "pointer",
-          }}
+      <div style={{ position: "absolute", top: 120, right: 0, bottom: 0, left: 0 }}>
+        <ReactFlow
+          nodes={flowNodes}
+          edges={graphView.edges}
+          onNodesChange={onNodesChange}
+          onNodeClick={handleNodeClick}
+          onNodeDragStart={handleNodeDragStart}
+          onNodeDragStop={handleNodeDragStop}
+          fitView
+          fitViewOptions={{ padding: 0.15 }}
+          minZoom={0.02}
+          maxZoom={2.5}
         >
-          📁 Load graph-data.json
-          <input type="file" accept=".json" onChange={handleFileUpload} style={{ display: "none" }} />
-        </label>
+          <Background color="#cbd5e1" gap={16} />
+          <Controls />
+          <MiniMap zoomable pannable />
+        </ReactFlow>
       </div>
-
-      <ReactFlow nodes={nodes} edges={edges} fitView fitViewOptions={{ padding: 0.3 }}>
-        <Background color="#cbd5e1" gap={16} />
-        <Controls />
-        <MiniMap />
-      </ReactFlow>
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import barrierRule from "./barrier-reader.js";
+import { getGraphSummary } from "./graph-exporter.js";
 // 1. Top-level named export required for ESLint v8 (.eslintrc.json)
 export const rules = {
     "aria-passthrough": barrierRule,
@@ -23,4 +24,5 @@ export const configs = {
         },
     },
 };
+export { getGraphSummary };
 export default plugin;

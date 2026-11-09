@@ -6,12 +6,10 @@ const path = require("path");
 const fs = require("fs");
 const { exec } = require("child_process");
 
-// 1. Parse CLI flags and target directory
 const rawArgs = process.argv.slice(2);
 const showUI = rawArgs.includes("--ui");
 const targetDir = rawArgs.find((arg) => !arg.startsWith("--")) || ".";
 
-// Visualizer dashboard URL (adjust port if your local server runs elsewhere)
 const DASHBOARD_URL = "http://localhost:5173";
 
 function openBrowser(url) {
@@ -33,7 +31,8 @@ async function run() {
   const absoluteTarget = path.resolve(targetDir);
   process.chdir(absoluteTarget);
 
-  const plugin = require(path.resolve(__dirname, "../dist/index.js"));
+  const pluginPath = path.resolve(__dirname, "../dist/index.js");
+  const plugin = require(pluginPath);
 
   const customRulesPath = path.join(absoluteTarget, "a11y-barrier-rules.json");
   const barrierRules = fs.existsSync(customRulesPath)
@@ -82,13 +81,13 @@ async function run() {
   });
 
   console.log(`\n[a11ygraf] Completed. ${violations} violation(s) found.`);
-
-  const graphDataPath = path.join(absoluteTarget, "graph-data.json");
-  if (fs.existsSync(graphDataPath)) {
-    console.log(`[a11ygraf] Graph data written to ${graphDataPath}`);
+  const graphSummary = plugin.getGraphSummary?.();
+  if (graphSummary?.unverified > 0) {
+    console.log(
+      `[a11ygraf] ${graphSummary.unverified} component boundary/boundaries could not be verified (not included in violations).`
+    );
   }
 
-  // 2. Open dashboard if --ui flag was supplied
   if (showUI) {
     console.log(`[a11ygraf] Launching Visualizer Dashboard at ${DASHBOARD_URL}...`);
     openBrowser(DASHBOARD_URL);

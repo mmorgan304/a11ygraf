@@ -12,9 +12,7 @@
         "triggerAttributes": ["id", "htmlFor", "aria-*"]
       },
       "evaluation": {
-        "boundaryCheck": "restSpreadOrForwardRef",
-        "requiredForwardingPattern": "RestElement",
-        "allowImportedBoundaries": true
+        "boundaryCheck": "restSpreadOrForwardRef"
       },
       "message": "Custom component '{{tagName}}' receives accessibility attributes ({{matchedProps}}), but its definition does not forward rest props to underlying elements."
     },

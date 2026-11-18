@@ -19,6 +19,6 @@ export declare function getGraphSummary(): {
     violations: number;
     unverified: number;
 };
-export declare function registerGraphExporter(): void;
+export declare function exportGraph(outputPath?: string): boolean;
 export declare function recordNode(node: GraphNode): void;
 export declare function recordEdge(edge: GraphEdge): void;

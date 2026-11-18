@@ -1,0 +1,112 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { parse } from "@typescript-eslint/parser";
+const parsedImportedFiles = new Map();
+const maxCachedImportedFiles = 256;
+const extensions = [".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts"];
+export function loadImportedComponent(currentFilePath, importSource, exportedName) {
+    const resolvedPath = resolveFilePath(path.dirname(currentFilePath), importSource);
+    if (!resolvedPath) {
+        return {
+            filePath: currentFilePath,
+            reason: `import "${importSource}" could not be resolved`,
+        };
+    }
+    try {
+        const component = findImportedComponent(resolvedPath, exportedName);
+        if (!component) {
+            return {
+                filePath: resolvedPath,
+                reason: `component "${exportedName}" was not found as a supported export`,
+            };
+        }
+        return { filePath: resolvedPath, node: component };
+    }
+    catch (error) {
+        return {
+            filePath: resolvedPath,
+            reason: `imported component could not be parsed: ${error instanceof Error ? error.message : String(error)}`,
+        };
+    }
+}
+export function clearImportedComponentCache() {
+    parsedImportedFiles.clear();
+}
+function findImportedComponent(filePath, exportedName) {
+    const stat = fs.statSync(filePath);
+    let cached = parsedImportedFiles.get(filePath);
+    if (!cached ||
+        cached.modifiedAt !== stat.mtimeMs ||
+        cached.size !== stat.size) {
+        const code = fs.readFileSync(filePath, "utf-8");
+        const ast = parse(code, {
+            jsx: true,
+            loc: true,
+            range: true,
+        });
+        cached = {
+            modifiedAt: stat.mtimeMs,
+            size: stat.size,
+            ast,
+            components: new Map(),
+        };
+    }
+    if (!cached.components.has(exportedName)) {
+        cached.components.set(exportedName, findComponentNodeInAST(cached.ast, exportedName));
+    }
+    parsedImportedFiles.delete(filePath);
+    parsedImportedFiles.set(filePath, cached);
+    while (parsedImportedFiles.size > maxCachedImportedFiles) {
+        const oldestPath = parsedImportedFiles.keys().next().value;
+        if (oldestPath === undefined)
+            break;
+        parsedImportedFiles.delete(oldestPath);
+    }
+    return cached.components.get(exportedName) || null;
+}
+function findComponentNodeInAST(ast, exportedName) {
+    for (const statement of ast.body) {
+        if (statement.type === "ExportNamedDeclaration" && statement.declaration) {
+            const declaration = statement.declaration;
+            if (declaration.type === "FunctionDeclaration" &&
+                declaration.id?.name === exportedName) {
+                return declaration;
+            }
+            if (declaration.type === "VariableDeclaration") {
+                for (const variable of declaration.declarations) {
+                    if (variable.id.type === "Identifier" &&
+                        variable.id.name === exportedName) {
+                        return variable;
+                    }
+                }
+            }
+        }
+        else if (statement.type === "FunctionDeclaration" &&
+            statement.id?.name === exportedName) {
+            return statement;
+        }
+        else if (statement.type === "VariableDeclaration") {
+            for (const variable of statement.declarations) {
+                if (variable.id.type === "Identifier" &&
+                    variable.id.name === exportedName) {
+                    return variable;
+                }
+            }
+        }
+    }
+    return null;
+}
+function resolveFilePath(baseDir, relativePath) {
+    const candidate = path.resolve(baseDir, relativePath);
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+    }
+    for (const extension of extensions) {
+        const candidateWithExtension = candidate + extension;
+        if (fs.existsSync(candidateWithExtension) &&
+            fs.statSync(candidateWithExtension).isFile()) {
+            return candidateWithExtension;
+        }
+    }
+    return null;
+}

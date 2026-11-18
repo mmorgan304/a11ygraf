@@ -2,35 +2,44 @@ import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import * as path from "node:path";
 import defaultRulesConfig from "./a11y-barrier-rules.json" with { type: "json" };
-import { registerGraphExporter, recordNode, recordEdge } from "./graph-exporter.js";
+import { recordNode, recordEdge } from "./graph-exporter.js";
 import {
+  loadWorkspaceRules,
   validateRulesConfig,
   type BarrierRule,
 } from "./barrier-rule-config.js";
 import {
   checkComponentPassthrough,
   evaluateBoundaryPassthrough,
+} from "./boundary-analysis.js";
+import {
   getCurrentScope,
   getTriggeredProps,
   type JSXOpeningElementNode,
-} from "./boundary-analysis.js";
+} from "./jsx-props.js";
 
 // --- Main ESLint RuleModule ---
 export function createBarrierRule(
-  ruleSpecs: BarrierRule[]
+  ruleSpecs: BarrierRule[] | ((filename: string) => BarrierRule[])
 ): Rule.RuleModule {
-  const compiledRuleSpecs = ruleSpecs.map((ruleSpec) => ({
-    ruleSpec,
-    componentPattern: new RegExp(ruleSpec.match.componentPattern),
-  }));
+  const defaultRuleSpecs = typeof ruleSpecs === "function" ? [] : ruleSpecs;
   return {
     meta: {
       type: "problem",
-      messages: Object.fromEntries(ruleSpecs.map((item) => [item.id, item.message])),
+      messages: Object.fromEntries(
+        defaultRuleSpecs.map((item) => [item.id, item.message])
+      ),
     },
 
     create(context) {
-    registerGraphExporter();
+    const activeRuleSpecs =
+      typeof ruleSpecs === "function"
+        ? ruleSpecs(context.filename)
+        : ruleSpecs;
+    const compiledRuleSpecs = activeRuleSpecs.map((ruleSpec) => ({
+      ruleSpec,
+      componentPattern: new RegExp(ruleSpec.match.componentPattern),
+    }));
     const currentFilePath = context.filename;
 
     const safeCurrentFilePath =
@@ -91,11 +100,10 @@ export function createBarrierRule(
         if (evaluation.status === "blocked") {
           context.report({
             node: fnNode as unknown as Rule.Node,
-            messageId: ruleSpec.id,
-            data: {
+            message: formatRuleMessage(ruleSpec.message, {
               tagName: componentName,
               matchedProps: "rest props (...props)",
-            },
+            }),
           });
         }
       }
@@ -205,11 +213,10 @@ export function createBarrierRule(
           if (evaluation.status === "blocked") {
             context.report({
               node,
-              messageId: ruleSpec.id,
-              data: {
+              message: formatRuleMessage(ruleSpec.message, {
                 tagName,
                 matchedProps: reportedProps.join(", "),
-              },
+              }),
             });
           }
         }
@@ -219,16 +226,27 @@ export function createBarrierRule(
   };
 }
 
-const rule = createBarrierRule(
-  validateRulesConfig(defaultRulesConfig).rules
+const packagedRuleSpecs = validateRulesConfig(defaultRulesConfig).rules;
+const rule = createBarrierRule((filename) =>
+  loadWorkspaceRules(filename, packagedRuleSpecs)
 );
+
+function formatRuleMessage(
+  template: string,
+  values: { tagName: string; matchedProps: string }
+): string {
+  return template
+    .replaceAll("{{tagName}}", values.tagName)
+    .replaceAll("{{matchedProps}}", values.matchedProps);
+}
 
 export { validateRulesConfig } from "./barrier-rule-config.js";
 export type { BarrierRule, BarrierRulesConfig } from "./barrier-rule-config.js";
 export {
+  clearImportedComponentCache,
   checkComponentPassthrough,
-  getTriggeredProps,
   resolveAndEvaluateImportedComponent,
 } from "./boundary-analysis.js";
-export type { JSXOpeningElementNode } from "./boundary-analysis.js";
+export { getTriggeredProps } from "./jsx-props.js";
+export type { JSXOpeningElementNode } from "./jsx-props.js";
 export default rule;

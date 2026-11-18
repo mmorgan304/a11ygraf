@@ -1,6 +1,6 @@
-import barrierRule, { createBarrierRule, validateRulesConfig, } from "./barrier-reader.js";
+import barrierRule, { clearImportedComponentCache, createBarrierRule, validateRulesConfig, } from "./barrier-reader.js";
 import rulesConfig from "./a11y-barrier-rules.json" with { type: "json" };
-import { getGraphSummary } from "./graph-exporter.js";
+import { exportGraph, getGraphSummary } from "./graph-exporter.js";
 export const defaultRulesConfig = validateRulesConfig(rulesConfig);
 export function createConfiguredPlugin(input) {
     const config = validateRulesConfig(input);
@@ -45,5 +45,5 @@ export const configs = {
         },
     },
 };
-export { getGraphSummary, validateRulesConfig };
+export { clearImportedComponentCache, exportGraph, getGraphSummary, validateRulesConfig, };
 export default plugin;

@@ -1,21 +1,25 @@
 import * as path from "node:path";
 import defaultRulesConfig from "./a11y-barrier-rules.json" with { type: "json" };
-import { registerGraphExporter, recordNode, recordEdge } from "./graph-exporter.js";
-import { validateRulesConfig, } from "./barrier-rule-config.js";
-import { checkComponentPassthrough, evaluateBoundaryPassthrough, getCurrentScope, getTriggeredProps, } from "./boundary-analysis.js";
+import { recordNode, recordEdge } from "./graph-exporter.js";
+import { loadWorkspaceRules, validateRulesConfig, } from "./barrier-rule-config.js";
+import { checkComponentPassthrough, evaluateBoundaryPassthrough, } from "./boundary-analysis.js";
+import { getCurrentScope, getTriggeredProps, } from "./jsx-props.js";
 // --- Main ESLint RuleModule ---
 export function createBarrierRule(ruleSpecs) {
-    const compiledRuleSpecs = ruleSpecs.map((ruleSpec) => ({
-        ruleSpec,
-        componentPattern: new RegExp(ruleSpec.match.componentPattern),
-    }));
+    const defaultRuleSpecs = typeof ruleSpecs === "function" ? [] : ruleSpecs;
     return {
         meta: {
             type: "problem",
-            messages: Object.fromEntries(ruleSpecs.map((item) => [item.id, item.message])),
+            messages: Object.fromEntries(defaultRuleSpecs.map((item) => [item.id, item.message])),
         },
         create(context) {
-            registerGraphExporter();
+            const activeRuleSpecs = typeof ruleSpecs === "function"
+                ? ruleSpecs(context.filename)
+                : ruleSpecs;
+            const compiledRuleSpecs = activeRuleSpecs.map((ruleSpec) => ({
+                ruleSpec,
+                componentPattern: new RegExp(ruleSpec.match.componentPattern),
+            }));
             const currentFilePath = context.filename;
             const safeCurrentFilePath = currentFilePath ||
                 context.filename ||
@@ -63,11 +67,10 @@ export function createBarrierRule(ruleSpecs) {
                     if (evaluation.status === "blocked") {
                         context.report({
                             node: fnNode,
-                            messageId: ruleSpec.id,
-                            data: {
+                            message: formatRuleMessage(ruleSpec.message, {
                                 tagName: componentName,
                                 matchedProps: "rest props (...props)",
-                            },
+                            }),
                         });
                     }
                 }
@@ -152,11 +155,10 @@ export function createBarrierRule(ruleSpecs) {
                         if (evaluation.status === "blocked") {
                             context.report({
                                 node,
-                                messageId: ruleSpec.id,
-                                data: {
+                                message: formatRuleMessage(ruleSpec.message, {
                                     tagName,
                                     matchedProps: reportedProps.join(", "),
-                                },
+                                }),
                             });
                         }
                     }
@@ -165,7 +167,14 @@ export function createBarrierRule(ruleSpecs) {
         },
     };
 }
-const rule = createBarrierRule(validateRulesConfig(defaultRulesConfig).rules);
+const packagedRuleSpecs = validateRulesConfig(defaultRulesConfig).rules;
+const rule = createBarrierRule((filename) => loadWorkspaceRules(filename, packagedRuleSpecs));
+function formatRuleMessage(template, values) {
+    return template
+        .replaceAll("{{tagName}}", values.tagName)
+        .replaceAll("{{matchedProps}}", values.matchedProps);
+}
 export { validateRulesConfig } from "./barrier-rule-config.js";
-export { checkComponentPassthrough, getTriggeredProps, resolveAndEvaluateImportedComponent, } from "./boundary-analysis.js";
+export { clearImportedComponentCache, checkComponentPassthrough, resolveAndEvaluateImportedComponent, } from "./boundary-analysis.js";
+export { getTriggeredProps } from "./jsx-props.js";
 export default rule;

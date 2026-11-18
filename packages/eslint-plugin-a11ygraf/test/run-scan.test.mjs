@@ -37,11 +37,19 @@ test("CLI loads target rules and accepts warning severity", (t) => {
     'function CustomInput({ id }: { id?: string }) { return <div id={id} />; } function App() { return <CustomInput data-state="open" aria-label="Name" />; }'
   );
 
-  const output = execFileSync(process.execPath, [scannerPath, targetDir], {
-    encoding: "utf8",
-    env: { ...process.env, A11YGRAF_DISABLE_GRAPH_EXPORT: "1" },
-  });
+  const graphPath = path.join(targetDir, "output", "graph-data.json");
+  const childEnv = { ...process.env };
+  delete childEnv.A11YGRAF_DISABLE_GRAPH_EXPORT;
+  const output = execFileSync(
+    process.execPath,
+    [scannerPath, targetDir, "--graph-output", graphPath],
+    { encoding: "utf8", env: childEnv }
+  );
 
   assert.match(output, /CustomInput did not forward data-state/);
   assert.match(output, /Completed\. 0 violation\(s\) and 1 warning\(s\) found\./);
+  assert.match(output, /Graph data written to/);
+  const graphData = JSON.parse(fs.readFileSync(graphPath, "utf8"));
+  assert.ok(graphData.nodes.length > 0);
+  assert.ok(graphData.edges.length > 0);
 });

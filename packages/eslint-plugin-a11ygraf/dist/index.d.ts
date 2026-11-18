@@ -1,5 +1,5 @@
-import { validateRulesConfig } from "./barrier-reader.js";
-import { getGraphSummary } from "./graph-exporter.js";
+import { clearImportedComponentCache, validateRulesConfig } from "./barrier-reader.js";
+import { exportGraph, getGraphSummary } from "./graph-exporter.js";
 export declare const defaultRulesConfig: import("./barrier-rule-config.js").BarrierRulesConfig;
 export declare function createConfiguredPlugin(input: unknown): {
     meta: {
@@ -43,5 +43,5 @@ export declare const configs: {
         };
     };
 };
-export { getGraphSummary, validateRulesConfig };
+export { clearImportedComponentCache, exportGraph, getGraphSummary, validateRulesConfig, };
 export default plugin;

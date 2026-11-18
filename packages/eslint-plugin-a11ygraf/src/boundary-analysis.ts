@@ -1,55 +1,20 @@
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
-import * as fs from "node:fs";
-import * as path from "node:path";
-import { parse } from "@typescript-eslint/parser";
 import type {
   BarrierRule,
   TargetRequirements,
 } from "./barrier-rule-config.js";
-
-// --- Typed JSX AST Extensions ---
-interface JSXAttributeNode extends ESTree.BaseNode {
-  type: "JSXAttribute";
-  name?: {
-    type: "JSXIdentifier";
-    name: string;
-  };
-  value?: ESTree.Node | null;
-}
-
-interface JSXSpreadAttributeNode extends ESTree.BaseNode {
-  type: "JSXSpreadAttribute";
-  argument: ESTree.Node;
-}
-
-type JSXAttributeOrSpread = JSXAttributeNode | JSXSpreadAttributeNode;
-
-export interface JSXOpeningElementNode extends ESTree.BaseNode {
-  type: "JSXOpeningElement";
-  name?: {
-    type: "JSXIdentifier" | string;
-    name?: string;
-  };
-  attributes: JSXAttributeOrSpread[];
-}
-
-// --- Typed ESLint Scope Interfaces ---
-interface ScopeDef {
-  type: string;
-  node: ESTree.Node;
-}
-
-interface ScopeVariable {
-  name: string;
-  defs: ScopeDef[];
-  identifiers?: ESTree.Node[];
-}
-
-interface ESLintScope {
-  variables: ScopeVariable[];
-  upper: ESLintScope | null;
-}
+import {
+  clearImportedComponentCache,
+  loadImportedComponent,
+} from "./imported-component.js";
+import {
+  getCurrentScope,
+  getStaticPropertyName,
+  type JSXAttributeNode,
+  type JSXOpeningElementNode,
+  type ScopeVariable,
+} from "./jsx-props.js";
 
 export type BoundaryStatus = "forwarded" | "blocked" | "unverified";
 
@@ -57,131 +22,6 @@ export interface BoundaryEvaluationResult {
   status: BoundaryStatus;
   definitionFilePath: string;
   reason?: string;
-}
-
-export interface TriggeredProps {
-  matchedProps: string[];
-  hasUnknownSpread: boolean;
-}
-
-export function getCurrentScope(
-  context: Rule.RuleContext,
-  node: Rule.Node
-): ESLintScope | null {
-  const sourceCode = context.sourceCode || (context as any).getSourceCode?.();
-  return (
-    typeof (context as any).getScope === "function"
-      ? (context as any).getScope()
-      : sourceCode?.getScope(node)
-  ) as unknown as ESLintScope | null;
-}
-
-export function getTriggeredProps(
-  attributes: JSXAttributeOrSpread[],
-  triggerAttributes: string[],
-  scope: ESLintScope | null,
-  excludeAttributes: string[] = []
-): TriggeredProps {
-  const names = new Set<string>();
-  let hasUnknownSpread = false;
-  for (const attribute of attributes) {
-    if (attribute.type === "JSXAttribute") {
-      const name = attribute.name?.name;
-      if (
-        name &&
-        matchesTrigger(name, triggerAttributes) &&
-        !matchesTrigger(name, excludeAttributes)
-      ) {
-        names.add(name);
-      }
-      continue;
-    }
-
-    const spread = getStaticSpreadProperties(attribute.argument, scope, new Set());
-    spread.names.forEach((name) => {
-      if (
-        matchesTrigger(name, triggerAttributes) &&
-        !matchesTrigger(name, excludeAttributes)
-      ) {
-        names.add(name);
-      }
-    });
-    hasUnknownSpread ||= spread.unknown;
-  }
-  return { matchedProps: [...names], hasUnknownSpread };
-}
-
-function matchesTrigger(name: string, patterns: string[]): boolean {
-  return patterns.some((pattern) =>
-    pattern.endsWith("*")
-      ? name.startsWith(pattern.slice(0, -1))
-      : name === pattern
-  );
-}
-
-function getStaticSpreadProperties(
-  expression: ESTree.Node,
-  scope: ESLintScope | null,
-  visited: Set<string>
-): { names: Set<string>; unknown: boolean } {
-  if (expression.type === "ObjectExpression") {
-    const names = new Set<string>();
-    let unknown = false;
-    for (const property of expression.properties) {
-      if (property.type === "SpreadElement") {
-        const spread = getStaticSpreadProperties(
-          property.argument,
-          scope,
-          visited
-        );
-        spread.names.forEach((name) => names.add(name));
-        unknown ||= spread.unknown;
-      } else {
-        const name = getStaticPropertyName(property.key);
-        if (name) names.add(name);
-        else unknown = true;
-      }
-    }
-    return { names, unknown };
-  }
-  if (expression.type !== "Identifier" || visited.has(expression.name)) {
-    return { names: new Set(), unknown: true };
-  }
-
-  const variable = findScopeVariable(scope, expression.name);
-  if (!variable) return { names: new Set(), unknown: true };
-  const nextVisited = new Set(visited);
-  nextVisited.add(expression.name);
-  const definitions = variable.defs || [];
-  if (definitions.length !== 1) return { names: new Set(), unknown: true };
-  const definition = definitions[0].node as ESTree.Node & {
-    init?: ESTree.Node | null;
-  };
-  if (definition.type === "VariableDeclarator" && definition.init) {
-    return getStaticSpreadProperties(definition.init, scope, nextVisited);
-  }
-  return { names: new Set(), unknown: true };
-}
-
-function findScopeVariable(
-  scope: ESLintScope | null,
-  name: string
-): ScopeVariable | undefined {
-  let current = scope;
-  while (current) {
-    const variable = current.variables?.find((candidate) => candidate.name === name);
-    if (variable) return variable;
-    current = current.upper;
-  }
-  return undefined;
-}
-
-function getStaticPropertyName(key: ESTree.Node): string | undefined {
-  if (key.type === "Identifier") return key.name;
-  if (key.type === "Literal" && typeof key.value === "string") {
-    return key.value;
-  }
-  return undefined;
 }
 
 export function evaluateBoundaryPassthrough(
@@ -259,91 +99,26 @@ export function resolveAndEvaluateImportedComponent(
     boundaryCheck: "restSpreadOrForwardRef",
   }
 ): BoundaryEvaluationResult {
-  const resolvedPath = resolveFilePath(path.dirname(currentFilePath), importSource);
-  if (!resolvedPath) {
+  const imported = loadImportedComponent(
+    currentFilePath,
+    importSource,
+    exportedName
+  );
+  if ("reason" in imported) {
     return {
       status: "unverified",
-      definitionFilePath: currentFilePath,
-      reason: `import "${importSource}" could not be resolved`,
+      definitionFilePath: imported.filePath,
+      reason: imported.reason,
     };
   }
 
-  try {
-    const code = fs.readFileSync(resolvedPath, "utf-8");
-    const ast = parse(code, {
-      jsx: true,
-      loc: true,
-      range: true,
-    }) as unknown as ESTree.Program;
-
-    const candidateNode = findComponentNodeInAST(ast, exportedName);
-
-    if (candidateNode) {
-      return {
-        ...checkComponentPassthrough(candidateNode, matchedProps, evaluation),
-        definitionFilePath: resolvedPath,
-      };
-    }
-    return {
-      status: "unverified",
-      definitionFilePath: resolvedPath,
-      reason: `component "${exportedName}" was not found as a supported export`,
-    };
-  } catch (error) {
-    return {
-      status: "unverified",
-      definitionFilePath: resolvedPath,
-      reason: `imported component could not be parsed: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    };
-  }
+  return {
+    ...checkComponentPassthrough(imported.node, matchedProps, evaluation),
+    definitionFilePath: imported.filePath,
+  };
 }
 
-function findComponentNodeInAST(ast: ESTree.Program, exportedName: string): ESTree.Node | null {
-  for (const statement of ast.body) {
-    if (statement.type === "ExportNamedDeclaration" && statement.declaration) {
-      const decl = statement.declaration;
-      if (decl.type === "FunctionDeclaration" && decl.id?.name === exportedName) {
-        return decl;
-      }
-      if (decl.type === "VariableDeclaration") {
-        for (const vDecl of decl.declarations) {
-          if (vDecl.id.type === "Identifier" && vDecl.id.name === exportedName) {
-            return vDecl;
-          }
-        }
-      }
-    } else if (statement.type === "FunctionDeclaration" && statement.id?.name === exportedName) {
-      return statement;
-    } else if (statement.type === "VariableDeclaration") {
-      for (const vDecl of statement.declarations) {
-        if (vDecl.id.type === "Identifier" && vDecl.id.name === exportedName) {
-          return vDecl;
-        }
-      }
-    }
-  }
-  return null;
-}
-
-function resolveFilePath(baseDir: string, relativePath: string): string | null {
-  const candidate = path.resolve(baseDir, relativePath);
-  const extensions = [".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts"];
-
-  if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-    return candidate;
-  }
-
-  for (const ext of extensions) {
-    const withExt = candidate + ext;
-    if (fs.existsSync(withExt) && fs.statSync(withExt).isFile()) {
-      return withExt;
-    }
-  }
-
-  return null;
-}
+export { clearImportedComponentCache };
 
 export function checkComponentPassthrough(
   defNode: ESTree.Node,
@@ -675,7 +450,6 @@ function isSuitableTarget(
   if (hasElementRequirements) return Boolean(elementMatches);
   if (hasRoleRequirements) return Boolean(roleMatches);
   return true;
-  return false;
 }
 
 function isNullishExpression(node: ESTree.Node): boolean {

@@ -35,6 +35,54 @@ export type TargetRequirements = NonNullable<
   BarrierRule["evaluation"]
 >["targetRequirements"];
 
+const workspaceRulesCache = new Map<
+  string,
+  { modifiedAt: number; size: number; rules: BarrierRule[] }
+>();
+
+export function loadWorkspaceRules(
+  filename: string,
+  fallbackRules: BarrierRule[]
+): BarrierRule[] {
+  let directory = path.dirname(path.resolve(filename));
+  while (true) {
+    const configPath = path.join(directory, "a11y-barrier-rules.json");
+    if (fs.existsSync(configPath)) {
+      try {
+        const stat = fs.statSync(configPath);
+        const cached = workspaceRulesCache.get(configPath);
+        if (
+          cached &&
+          cached.modifiedAt === stat.mtimeMs &&
+          cached.size === stat.size
+        ) {
+          return cached.rules;
+        }
+        const rules = validateRulesConfig(
+          JSON.parse(fs.readFileSync(configPath, "utf8"))
+        ).rules;
+        workspaceRulesCache.set(configPath, {
+          modifiedAt: stat.mtimeMs,
+          size: stat.size,
+          rules,
+        });
+        return rules;
+      } catch (error) {
+        throw new Error(
+          `Unable to load accessibility rules from "${configPath}": ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    }
+
+    const parent = path.dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return fallbackRules;
+}
+
 export function validateRulesConfig(input: unknown): BarrierRulesConfig {
   if (!input || typeof input !== "object" || !("rules" in input)) {
     throw new Error('rules configuration must be an object with a "rules" array');
@@ -165,3 +213,5 @@ export function validateRulesConfig(input: unknown): BarrierRulesConfig {
     rules,
   } as BarrierRulesConfig;
 }
+import * as fs from "node:fs";
+import * as path from "node:path";

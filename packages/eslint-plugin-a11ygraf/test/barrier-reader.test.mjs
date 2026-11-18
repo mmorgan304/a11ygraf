@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import * as parser from "@typescript-eslint/parser";
+import * as a11ygrafModule from "../dist/index.js";
 import { parse } from "@typescript-eslint/parser";
 import { Linter } from "eslint";
-import { createConfiguredPlugin, validateRulesConfig } from "../dist/index.js";
+import {
+  createConfiguredPlugin,
+  plugin,
+  validateRulesConfig,
+} from "../dist/index.js";
 import {
   checkComponentPassthrough,
   getTriggeredProps,
@@ -19,7 +23,9 @@ process.env.A11YGRAF_DISABLE_GRAPH_EXPORT = "1";
 let fixtureDirectory;
 
 beforeEach(async () => {
-  fixtureDirectory = await mkdtemp(path.join(os.tmpdir(), "a11ygraf-test-"));
+  fixtureDirectory = await mkdtemp(
+    path.join(process.cwd(), "a11ygraf-test-")
+  );
 });
 
 afterEach(async () => {
@@ -369,6 +375,36 @@ test("classifies an unresolved import as unverified", async () => {
   assert.match(result.reason, /could not be resolved/);
 });
 
+test("refreshes cached imported components when their source changes", async () => {
+  const callerPath = path.join(fixtureDirectory, "caller.tsx");
+  await writeFile(callerPath, "");
+  const componentPath = path.join(fixtureDirectory, "CustomInput.tsx");
+  await writeFile(
+    componentPath,
+    "export function CustomInput({ id }) { return <div />; }"
+  );
+
+  const blocked = resolveAndEvaluateImportedComponent(
+    callerPath,
+    "./CustomInput",
+    "CustomInput",
+    ["id"]
+  );
+  assert.equal(blocked.status, "blocked");
+
+  await writeFile(
+    componentPath,
+    "export function CustomInput({ id }) { return <div id={id} />; }"
+  );
+  const forwarded = resolveAndEvaluateImportedComponent(
+    callerPath,
+    "./CustomInput",
+    "CustomInput",
+    ["id"]
+  );
+  assert.equal(forwarded.status, "forwarded");
+});
+
 test("evaluates a resolved imported component", async () => {
   const callerPath = path.join(fixtureDirectory, "caller.tsx");
   await writeFile(callerPath, "");
@@ -453,6 +489,51 @@ test("runtime rule configuration controls JSX matching and severity", () => {
   );
   assert.equal(messages[0].severity, 1);
   assert.equal(messages[0].message, "CustomInput did not forward data-state");
+});
+
+test("legacy ESLint rule loads target workspace rules at lint time", async () => {
+  await writeFile(
+    path.join(fixtureDirectory, "a11y-barrier-rules.json"),
+    JSON.stringify({
+      version: "1.0",
+      rules: [
+        {
+          id: "custom-data-passthrough",
+          name: "Custom data passthrough",
+          severity: "error",
+          match: {
+            componentPattern: "^CustomInput$",
+            triggerAttributes: ["data-*"],
+          },
+          message: "{{tagName}} swallowed {{matchedProps}}",
+        },
+      ],
+    })
+  );
+  const linter = new Linter();
+  const messages = linter.verify(
+    'function CustomInput({ id }) { return <div id={id} />; } function App() { return <CustomInput data-state="open" />; }',
+    [
+      {
+        files: ["**/*.tsx"],
+        languageOptions: {
+          parser,
+          parserOptions: {
+            ecmaVersion: 2022,
+            sourceType: "module",
+            ecmaFeatures: { jsx: true },
+          },
+        },
+        plugins: { a11ygraf: a11ygrafModule },
+        rules: { "a11ygraf/aria-passthrough": "error" },
+      },
+    ],
+    { filename: path.join(fixtureDirectory, "fixture.tsx") }
+  );
+
+  assert.equal(messages.length, 1, JSON.stringify(messages));
+  assert.equal(messages[0].ruleId, "a11ygraf/aria-passthrough");
+  assert.equal(messages[0].message, "CustomInput swallowed data-state");
 });
 
 test("runtime rule configuration controls the definition-level audit", () => {

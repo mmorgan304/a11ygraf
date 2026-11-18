@@ -75,6 +75,65 @@ If the target path is omitted, the current working directory is scanned:
 node packages/eslint-plugin-a11ygraf/bin/run-scan.cjs
 ```
 
+### Install a11ygraf in another repository
+
+For local development, keep the a11ygraf checkout alongside the repository you
+want to scan. From the directory that will contain both checkouts:
+
+```sh
+git clone https://github.com/mmorgan304/a11ygraf.git
+cd a11ygraf
+npm install
+npm run build:plugin
+```
+
+From the root of your target repository, install the
+plugin package as a development dependency:
+
+```sh
+npm install --save-dev ../a11ygraf/packages/eslint-plugin-a11ygraf
+```
+
+For a pnpm workspace root, run:
+
+```sh
+pnpm add --workspace-root --save-dev ../a11ygraf/packages/eslint-plugin-a11ygraf
+```
+
+This is a local-path dependency, so collaborators need the a11ygraf checkout
+at the same relative path. For a shared installation, publish the package to a
+registry and install it by package name.
+
+The installed package provides an `a11ygraf` executable. From the target
+repository root, use npm to run it:
+
+```sh
+npm exec -- a11ygraf
+npm exec -- a11ygraf --ui
+```
+
+Or add the repository's `node_modules/.bin` directory to your shell's `PATH`
+to invoke `a11ygraf` or `a11ygraf --ui` directly. npm adds this directory
+automatically when running package scripts, but not in a regular interactive
+shell. For example, in PowerShell:
+
+```powershell
+$env:PATH = "$PWD\node_modules\.bin;$env:PATH"
+a11ygraf --ui
+```
+
+Build the plugin again in the a11ygraf checkout after updating it. The scanner
+looks for `a11y-barrier-rules.json` in the target repository; if none is
+present, it uses the packaged rules.
+
+By default, graph data is written to the a11ygraf checkout's dashboard. To
+write it into the target repository instead, pass an output path relative to
+the target repository's root:
+
+```sh
+npm exec -- a11ygraf --graph-output ./graph-data.json
+```
+
 The CLI currently lints `*.ts` and `*.tsx` files. It prints findings by file,
 then reports the number of violations and warnings. It also reports
 unverified-boundary counts separately.
@@ -87,9 +146,9 @@ Start the dashboard in another terminal from the repository root:
 npm run dev
 ```
 
-Then run a scan. The graph is written to
-`packages/visualizer-dashboard/public/graph-data.json`. Open the dashboard URL
-printed by the development server (usually `http://localhost:5173`).
+Then run a scan. After linting completes, the CLI explicitly writes the graph
+to `packages/visualizer-dashboard/public/graph-data.json`. Open the dashboard
+URL printed by the development server (usually `http://localhost:5173`).
 
 Alternatively, pass `--ui` to the scanner to ask it to open that URL after the
 scan:
@@ -99,8 +158,18 @@ node packages/eslint-plugin-a11ygraf/bin/run-scan.cjs C:/path/to/project --ui
 ```
 
 `--ui` opens the dashboard; it does not start the dashboard server. A scan
-updates the repository's graph-data file, so keep or copy any graph data you
-want to preserve before running another scan.
+updates the repository's graph-data file by default, so keep or copy any graph
+data you want to preserve before running another scan. Supply `--graph-output`
+to write to a different path instead:
+
+```sh
+node packages/eslint-plugin-a11ygraf/bin/run-scan.cjs C:/path/to/project \
+  --graph-output C:/path/to/graph-data.json
+```
+
+The scanner parses imported component files once per scan where possible and
+reuses the parsed result. Cache entries are invalidated when the source file's
+size or modification time changes.
 
 ## Runtime barrier rules
 
@@ -189,9 +258,16 @@ attribute does not reach an `<input>` or a target with the `textbox` role:
 The package exports a conventional ESLint plugin and recommended configuration
 for projects that configure ESLint themselves. The scanner is the supported
 path for per-project runtime rules: it loads the target's JSON and constructs a
-configured plugin for that run. Direct plugin imports use the packaged default
-rules unless the caller constructs a plugin with
-`createConfiguredPlugin(config)` and registers the resulting rule IDs.
+configured plugin for that run. The standard `a11ygraf/aria-passthrough` rule
+also searches upward from each linted file for the nearest
+`a11y-barrier-rules.json`, so direct ESLint and VS Code ESLint use the target
+workspace's rules without a custom config factory. If no file is found, the
+packaged rules are used. The aggregate rule's severity is controlled by
+ESLint's `"a11ygraf/aria-passthrough"` setting; the CLI applies each JSON rule's
+individual severity when reporting.
+Graph data is no longer written as a process-exit side effect. Call
+`exportGraph(outputPath?)` after linting when using the plugin directly; the
+CLI does this automatically.
 
 ## Repository layout
 

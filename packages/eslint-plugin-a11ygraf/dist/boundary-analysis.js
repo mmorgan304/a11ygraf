@@ -1,96 +1,5 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
-import { parse } from "@typescript-eslint/parser";
-export function getCurrentScope(context, node) {
-    const sourceCode = context.sourceCode || context.getSourceCode?.();
-    return (typeof context.getScope === "function"
-        ? context.getScope()
-        : sourceCode?.getScope(node));
-}
-export function getTriggeredProps(attributes, triggerAttributes, scope, excludeAttributes = []) {
-    const names = new Set();
-    let hasUnknownSpread = false;
-    for (const attribute of attributes) {
-        if (attribute.type === "JSXAttribute") {
-            const name = attribute.name?.name;
-            if (name &&
-                matchesTrigger(name, triggerAttributes) &&
-                !matchesTrigger(name, excludeAttributes)) {
-                names.add(name);
-            }
-            continue;
-        }
-        const spread = getStaticSpreadProperties(attribute.argument, scope, new Set());
-        spread.names.forEach((name) => {
-            if (matchesTrigger(name, triggerAttributes) &&
-                !matchesTrigger(name, excludeAttributes)) {
-                names.add(name);
-            }
-        });
-        hasUnknownSpread ||= spread.unknown;
-    }
-    return { matchedProps: [...names], hasUnknownSpread };
-}
-function matchesTrigger(name, patterns) {
-    return patterns.some((pattern) => pattern.endsWith("*")
-        ? name.startsWith(pattern.slice(0, -1))
-        : name === pattern);
-}
-function getStaticSpreadProperties(expression, scope, visited) {
-    if (expression.type === "ObjectExpression") {
-        const names = new Set();
-        let unknown = false;
-        for (const property of expression.properties) {
-            if (property.type === "SpreadElement") {
-                const spread = getStaticSpreadProperties(property.argument, scope, visited);
-                spread.names.forEach((name) => names.add(name));
-                unknown ||= spread.unknown;
-            }
-            else {
-                const name = getStaticPropertyName(property.key);
-                if (name)
-                    names.add(name);
-                else
-                    unknown = true;
-            }
-        }
-        return { names, unknown };
-    }
-    if (expression.type !== "Identifier" || visited.has(expression.name)) {
-        return { names: new Set(), unknown: true };
-    }
-    const variable = findScopeVariable(scope, expression.name);
-    if (!variable)
-        return { names: new Set(), unknown: true };
-    const nextVisited = new Set(visited);
-    nextVisited.add(expression.name);
-    const definitions = variable.defs || [];
-    if (definitions.length !== 1)
-        return { names: new Set(), unknown: true };
-    const definition = definitions[0].node;
-    if (definition.type === "VariableDeclarator" && definition.init) {
-        return getStaticSpreadProperties(definition.init, scope, nextVisited);
-    }
-    return { names: new Set(), unknown: true };
-}
-function findScopeVariable(scope, name) {
-    let current = scope;
-    while (current) {
-        const variable = current.variables?.find((candidate) => candidate.name === name);
-        if (variable)
-            return variable;
-        current = current.upper;
-    }
-    return undefined;
-}
-function getStaticPropertyName(key) {
-    if (key.type === "Identifier")
-        return key.name;
-    if (key.type === "Literal" && typeof key.value === "string") {
-        return key.value;
-    }
-    return undefined;
-}
+import { clearImportedComponentCache, loadImportedComponent, } from "./imported-component.js";
+import { getCurrentScope, getStaticPropertyName, } from "./jsx-props.js";
 export function evaluateBoundaryPassthrough(context, node, tagName, matchedProps, evaluation) {
     const currentFilePath = context.filename || context.getFilename?.();
     let currentScope = getCurrentScope(context, node);
@@ -133,84 +42,20 @@ export function evaluateBoundaryPassthrough(context, node, tagName, matchedProps
 export function resolveAndEvaluateImportedComponent(currentFilePath, importSource, exportedName, matchedProps, evaluation = {
     boundaryCheck: "restSpreadOrForwardRef",
 }) {
-    const resolvedPath = resolveFilePath(path.dirname(currentFilePath), importSource);
-    if (!resolvedPath) {
+    const imported = loadImportedComponent(currentFilePath, importSource, exportedName);
+    if ("reason" in imported) {
         return {
             status: "unverified",
-            definitionFilePath: currentFilePath,
-            reason: `import "${importSource}" could not be resolved`,
+            definitionFilePath: imported.filePath,
+            reason: imported.reason,
         };
     }
-    try {
-        const code = fs.readFileSync(resolvedPath, "utf-8");
-        const ast = parse(code, {
-            jsx: true,
-            loc: true,
-            range: true,
-        });
-        const candidateNode = findComponentNodeInAST(ast, exportedName);
-        if (candidateNode) {
-            return {
-                ...checkComponentPassthrough(candidateNode, matchedProps, evaluation),
-                definitionFilePath: resolvedPath,
-            };
-        }
-        return {
-            status: "unverified",
-            definitionFilePath: resolvedPath,
-            reason: `component "${exportedName}" was not found as a supported export`,
-        };
-    }
-    catch (error) {
-        return {
-            status: "unverified",
-            definitionFilePath: resolvedPath,
-            reason: `imported component could not be parsed: ${error instanceof Error ? error.message : String(error)}`,
-        };
-    }
+    return {
+        ...checkComponentPassthrough(imported.node, matchedProps, evaluation),
+        definitionFilePath: imported.filePath,
+    };
 }
-function findComponentNodeInAST(ast, exportedName) {
-    for (const statement of ast.body) {
-        if (statement.type === "ExportNamedDeclaration" && statement.declaration) {
-            const decl = statement.declaration;
-            if (decl.type === "FunctionDeclaration" && decl.id?.name === exportedName) {
-                return decl;
-            }
-            if (decl.type === "VariableDeclaration") {
-                for (const vDecl of decl.declarations) {
-                    if (vDecl.id.type === "Identifier" && vDecl.id.name === exportedName) {
-                        return vDecl;
-                    }
-                }
-            }
-        }
-        else if (statement.type === "FunctionDeclaration" && statement.id?.name === exportedName) {
-            return statement;
-        }
-        else if (statement.type === "VariableDeclaration") {
-            for (const vDecl of statement.declarations) {
-                if (vDecl.id.type === "Identifier" && vDecl.id.name === exportedName) {
-                    return vDecl;
-                }
-            }
-        }
-    }
-    return null;
-}
-function resolveFilePath(baseDir, relativePath) {
-    const candidate = path.resolve(baseDir, relativePath);
-    const extensions = [".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts"];
-    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        return candidate;
-    }
-    for (const ext of extensions) {
-        const withExt = candidate + ext;
-        if (fs.existsSync(withExt) && fs.statSync(withExt).isFile()) {
-            return withExt;
-        }
-    }
-    return null;
-}
+export { clearImportedComponentCache };
 export function checkComponentPassthrough(defNode, matchedProps, evaluation = {
     boundaryCheck: "restSpreadOrForwardRef",
 }) {
@@ -454,7 +299,6 @@ function isSuitableTarget(opening, propName, targetRequirements) {
     if (hasRoleRequirements)
         return Boolean(roleMatches);
     return true;
-    return false;
 }
 function isNullishExpression(node) {
     return ((node.type === "Literal" && node.value === null) ||

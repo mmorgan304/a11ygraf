@@ -53,6 +53,9 @@ interface PositionedNode extends Node {
   data: Node["data"] & { clusterKey?: string };
 }
 
+const forceLayoutCache = new Map<string, Map<string, Position>>();
+const maxForceLayoutCacheEntries = 12;
+
 export interface GraphViewOptions {
   mode: "all" | "violations" | "unverified";
   showIsolatedFiles: boolean;
@@ -75,6 +78,26 @@ function calculateForceLayout(
   collisionDistance = 400,
   initialPositions?: Map<string, Position>
 ): Map<string, Position> {
+  const cacheKey = JSON.stringify([
+    linkDistance,
+    collisionDistance,
+    nodes.map((node) => node.id),
+    edges.map((edge) => [edge.source, edge.target]),
+    initialPositions
+      ? [...initialPositions.entries()].map(([id, position]) => [
+          id,
+          position.x,
+          position.y,
+        ])
+      : null,
+  ]);
+  const cachedPositions = forceLayoutCache.get(cacheKey);
+  if (cachedPositions) {
+    forceLayoutCache.delete(cacheKey);
+    forceLayoutCache.set(cacheKey, cachedPositions);
+    return cachedPositions;
+  }
+
   const positions = nodes.map((node, index) => {
     const angle = index * Math.PI * (3 - Math.sqrt(5));
     const radius = 20 * Math.sqrt(index + 1);
@@ -157,7 +180,16 @@ function calculateForceLayout(
     });
   }
 
-  return new Map(nodes.map((node, index) => [node.id, positions[index]]));
+  const result = new Map(
+    nodes.map((node, index) => [node.id, positions[index]])
+  );
+  forceLayoutCache.set(cacheKey, result);
+  while (forceLayoutCache.size > maxForceLayoutCacheEntries) {
+    const oldestKey = forceLayoutCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    forceLayoutCache.delete(oldestKey);
+  }
+  return result;
 }
 
 function getNodeFilePath(node: GraphNodeData): string {

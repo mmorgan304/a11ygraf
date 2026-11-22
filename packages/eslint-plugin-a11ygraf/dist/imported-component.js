@@ -1,9 +1,11 @@
+/** Resolves and caches local imported component ASTs for boundary analysis. */
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse } from "@typescript-eslint/parser";
 const parsedImportedFiles = new Map();
 const maxCachedImportedFiles = 256;
 const extensions = [".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts"];
+/** Resolves and parses an imported module, returning its requested component or a reason it could not be checked. */
 export function loadImportedComponent(currentFilePath, importSource, exportedName) {
     const resolvedPath = resolveFilePath(path.dirname(currentFilePath), importSource);
     if (!resolvedPath) {
@@ -29,9 +31,11 @@ export function loadImportedComponent(currentFilePath, importSource, exportedNam
         };
     }
 }
+/** Drops parsed modules so subsequent lookups reread their current contents. */
 export function clearImportedComponentCache() {
     parsedImportedFiles.clear();
 }
+/** Retrieves a component from the parsed-file cache, refreshing stale entries and evicting old ones. */
 function findImportedComponent(filePath, exportedName) {
     const stat = fs.statSync(filePath);
     let cached = parsedImportedFiles.get(filePath);
@@ -64,6 +68,7 @@ function findImportedComponent(filePath, exportedName) {
     }
     return cached.components.get(exportedName) || null;
 }
+/** Finds a named function or variable component among a module's top-level exports and declarations. */
 function findComponentNodeInAST(ast, exportedName) {
     for (const statement of ast.body) {
         if (statement.type === "ExportNamedDeclaration" && statement.declaration) {
@@ -96,6 +101,7 @@ function findComponentNodeInAST(ast, exportedName) {
     }
     return null;
 }
+/** Resolves an import path directly or by trying the supported source extensions. */
 function resolveFilePath(baseDir, relativePath) {
     const candidate = path.resolve(baseDir, relativePath);
     if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {

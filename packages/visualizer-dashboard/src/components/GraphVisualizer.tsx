@@ -9,6 +9,7 @@ import {
 import type { Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { GraphVisualizerToolbar } from "./GraphVisualizerToolbar";
+import { NeedsTestingList } from "./NeedsTestingList";
 import { createGraphView } from "./graphLayout";
 import type { GraphData } from "./graphLayout";
 
@@ -16,7 +17,7 @@ type Position = Node["position"];
 
 export const GraphVisualizer: React.FC = () => {
   const [graphData, setGraphData] = useState<GraphData>({ nodes: [], edges: [] });
-  const [viewMode, setViewMode] = useState<"all" | "violations" | "unverified">("all");
+  const [viewMode, setViewMode] = useState<"all" | "violations" | "unverified">("violations");
   const [showIsolatedFiles, setShowIsolatedFiles] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([]);
@@ -62,16 +63,37 @@ export const GraphVisualizer: React.FC = () => {
     reader.readAsText(file);
   };
 
-  const graphView = useMemo(
+  const needsTesting = useMemo(
     () =>
-      createGraphView(graphData, {
+      (graphData.nodes || [])
+        .filter((node) => node.status === "unverified")
+        .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id)),
+    [graphData]
+  );
+
+  const graphView = useMemo(
+    () => {
+      if (viewMode === "unverified") {
+        return {
+          nodes: [],
+          edges: [],
+          totalViolations: (graphData.nodes || []).filter(
+            (node) => node.status === "violation"
+          ).length,
+          totalUnverified: needsTesting.length,
+          hiddenIsolatedNodes: 0,
+        };
+      }
+      return createGraphView(graphData, {
         mode: viewMode,
         showIsolatedFiles,
         expandedFiles,
         clusterOffsets,
-      }),
+      });
+    },
     [
       graphData,
+      needsTesting,
       viewMode,
       showIsolatedFiles,
       expandedFiles,
@@ -182,7 +204,7 @@ export const GraphVisualizer: React.FC = () => {
   }, [flowNodes]);
 
   return (
-    <div style={{ position: "absolute", inset: 0 }}>
+    <div className="dashboard">
       <GraphVisualizerToolbar
         nodeCount={graphView.nodes.length}
         edgeCount={graphView.edges.length}
@@ -199,24 +221,28 @@ export const GraphVisualizer: React.FC = () => {
         onFileUpload={handleFileUpload}
       />
 
-      <div style={{ position: "absolute", top: 120, right: 0, bottom: 0, left: 0 }}>
-        <ReactFlow
-          nodes={flowNodes}
-          edges={graphView.edges}
-          onNodesChange={onNodesChange}
-          onNodeClick={handleNodeClick}
-          onNodeDragStart={handleNodeDragStart}
-          onNodeDragStop={handleNodeDragStop}
-          fitView
-          fitViewOptions={{ padding: 0.15 }}
-          minZoom={0.02}
-          maxZoom={2.5}
-        >
-          <Background color="#cbd5e1" gap={16} />
-          <Controls />
-          <MiniMap zoomable pannable />
-        </ReactFlow>
-      </div>
+      {viewMode === "unverified" ? (
+        <NeedsTestingList nodes={needsTesting} />
+      ) : (
+        <div className="dashboard__graph">
+          <ReactFlow
+            nodes={flowNodes}
+            edges={graphView.edges}
+            onNodesChange={onNodesChange}
+            onNodeClick={handleNodeClick}
+            onNodeDragStart={handleNodeDragStart}
+            onNodeDragStop={handleNodeDragStop}
+            fitView
+            fitViewOptions={{ padding: 0.15 }}
+            minZoom={0.02}
+            maxZoom={2.5}
+          >
+            <Background color="var(--graph-background)" gap={16} />
+            <Controls />
+            <MiniMap zoomable pannable />
+          </ReactFlow>
+        </div>
+      )}
     </div>
   );
 };

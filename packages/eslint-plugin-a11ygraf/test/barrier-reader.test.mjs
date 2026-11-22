@@ -8,7 +8,7 @@ import { parse } from "@typescript-eslint/parser";
 import { Linter } from "eslint";
 import {
   createConfiguredPlugin,
-  plugin,
+  defaultRulesConfig,
   validateRulesConfig,
 } from "../dist/index.js";
 import {
@@ -55,6 +55,60 @@ function findNode(node, type) {
   }
 }
 
+function verifyPackagedRule(source, ruleId) {
+  const configuredPlugin = createConfiguredPlugin(defaultRulesConfig);
+  const linter = new Linter();
+  return linter.verify(
+    source,
+    [
+      {
+        files: ["**/*.tsx"],
+        languageOptions: {
+          parser,
+          parserOptions: {
+            ecmaVersion: 2022,
+            sourceType: "module",
+            ecmaFeatures: { jsx: true },
+          },
+        },
+        plugins: { a11ygraf: configuredPlugin },
+        rules: { [`a11ygraf/${ruleId}`]: "error" },
+      },
+    ],
+    { filename: path.join(process.cwd(), "button-name.tsx") }
+  );
+}
+
+function verifyAllPackagedRules(source) {
+  const configuredPlugin = createConfiguredPlugin(defaultRulesConfig);
+  const rules = Object.fromEntries(
+    defaultRulesConfig.rules.map((rule) => [
+      `a11ygraf/${rule.id}`,
+      "error",
+    ])
+  );
+  const linter = new Linter();
+  return linter.verify(
+    source,
+    [
+      {
+        files: ["**/*.tsx"],
+        languageOptions: {
+          parser,
+          parserOptions: {
+            ecmaVersion: 2022,
+            sourceType: "module",
+            ecmaFeatures: { jsx: true },
+          },
+        },
+        plugins: { a11ygraf: configuredPlugin },
+        rules,
+      },
+    ],
+    { filename: path.join(process.cwd(), "button-name.tsx") }
+  );
+}
+
 test("classifies a rest-props spread to JSX as forwarded", () => {
   const component = getFunction(
     "function CustomInput({ ...props }) { return <input {...props} />; }",
@@ -62,6 +116,15 @@ test("classifies a rest-props spread to JSX as forwarded", () => {
   );
 
   assert.equal(checkComponentPassthrough(component, ["aria-label"]).status, "forwarded");
+});
+
+test("does not count a rest-props spread to an opaque compound component as forwarding", () => {
+  const component = getFunction(
+    "function Header({ ...headerProps }) { return <Primitive.Item {...headerProps} />; }",
+    "Header"
+  );
+
+  assert.equal(checkComponentPassthrough(component, []).status, "blocked");
 });
 
 test("forwards the actual destructured value to a DOM attribute", () => {
@@ -358,6 +421,377 @@ test("tracks unverified boundaries separately from violations", () => {
   });
 
   assert.deepEqual(getGraphSummary(), { violations: 1, unverified: 1 });
+});
+
+test("does not report native button names outside a custom component boundary", () => {
+  const messages = verifyPackagedRule(
+    'function App() { return <><button /><div role="button" /><button aria-label="" /><button><svg /></button><button>Save</button><button aria-label="Close" /><button aria-label={label} /></>; }',
+    "missing-button-name"
+  );
+
+  assert.equal(messages.length, 0);
+});
+
+test("accepts a custom button wrapper that forwards its accessible name", () => {
+  const messages = verifyPackagedRule(
+    `function IconButton({ "aria-label": label }) {
+      return <button aria-label={label} />;
+    }
+    function App() {
+      return <><IconButton /><IconButton aria-label="" /><IconButton aria-label="Close" /></>;
+    }`,
+    "missing-button-name"
+  );
+
+  assert.equal(messages.length, 0);
+});
+
+test("reports a naming prop swallowed by a custom button wrapper", () => {
+  const messages = verifyPackagedRule(
+    `function IconButton({ disabled }) {
+      return <button disabled={disabled} />;
+    }
+    function App() {
+      return <IconButton aria-label="Close" />;
+    }`,
+    "missing-button-name"
+  );
+
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].message, /IconButton/);
+});
+
+test("does not report opaque rest-prop definitions without a concrete caller prop", () => {
+  const messages = verifyPackagedRule(
+    `const InputOption: React.FC<any> = ({
+      isDisabled,
+      isFocused,
+      isSelected,
+      children,
+      innerProps,
+      ...rest
+    }) => {
+      const props = { ...innerProps };
+      return (
+        <components.Option
+          {...rest}
+          isDisabled={isDisabled}
+          isFocused={isFocused}
+          isSelected={isSelected}
+          innerProps={props}
+        >
+          <input type="checkbox" checked={isSelected} readOnly />
+          {children}
+        </components.Option>
+      );
+    };`,
+    "missing-prop-passthrough"
+  );
+
+  assert.equal(messages.length, 0, JSON.stringify(messages));
+});
+
+test("reports a caller-supplied accessibility prop dropped by a wrapper", () => {
+  const messages = verifyPackagedRule(
+    `function SearchInput({ value }) {
+      return <input value={value} />;
+    }
+    function App() {
+      return <SearchInput aria-label="Search" />;
+    }`,
+    "missing-prop-passthrough"
+  );
+
+  assert.equal(messages.length, 1, JSON.stringify(messages));
+  assert.match(messages[0].message, /aria-label/);
+});
+
+test("does not claim an accessibility prop is dropped at an opaque widget boundary", () => {
+  const messages = verifyPackagedRule(
+    `function Calendar({ ...props }) {
+      return <DatePicker {...props} />;
+    }
+    function App() {
+      return <Calendar aria-label="Available dates" />;
+    }`,
+    "missing-prop-passthrough"
+  );
+
+  assert.equal(messages.length, 0, JSON.stringify(messages));
+});
+
+test("tracks opaque definition-only boundaries as needing runtime testing", () => {
+  const before = getGraphSummary().unverified;
+  const messages = verifyPackagedRule(
+    `function DatePickerReviewCandidate({ ...props }) {
+      return <DatePicker {...props} />;
+    }`,
+    "missing-prop-passthrough"
+  );
+  const after = getGraphSummary().unverified;
+
+  assert.equal(messages.length, 0, JSON.stringify(messages));
+  assert.ok(after > before);
+});
+
+test("does not report typed closed tab props as an open rest-props API", () => {
+  const messages = verifyPackagedRule(
+    `type HorizontalTabItemProps = { name: string };
+    interface VerticalTabItemProps { name: string }
+    function HorizontalTabItem({ name, ...props }: HorizontalTabItemProps) {
+      return <a>{name}</a>;
+    }
+    function VerticalTabItem({ name, ...props }: VerticalTabItemProps) {
+      return <a>{name}</a>;
+    }`,
+    "missing-prop-passthrough"
+  );
+
+  assert.equal(messages.length, 0, JSON.stringify(messages));
+});
+
+test("deduplicates general and specialized name-boundary reports", () => {
+  const messages = verifyAllPackagedRules(
+    `function IconButton({ disabled }) {
+      return <button disabled={disabled} />;
+    }
+    function App() {
+      return <IconButton aria-label="Close" />;
+    }`
+  );
+
+  assert.equal(messages.length, 1, JSON.stringify(messages));
+  assert.equal(messages[0].ruleId, "a11ygraf/missing-button-name");
+});
+
+test("keeps the general report when its specialized rule is disabled", () => {
+  const messages = verifyPackagedRule(
+    `function IconButton({ disabled }) {
+      return <button disabled={disabled} />;
+    }
+    function App() {
+      return <IconButton aria-label="Close" />;
+    }`,
+    "missing-prop-passthrough"
+  );
+
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].message, /aria-label/);
+});
+
+test("keeps general passthrough reports for other props", () => {
+  const messages = verifyAllPackagedRules(
+    `function IconButton({ disabled }) {
+      return <button disabled={disabled} />;
+    }
+    function App() {
+      return <IconButton aria-label="Close" id="close" />;
+    }`
+  );
+
+  assert.equal(messages.length, 2, JSON.stringify(messages));
+  assert.deepEqual(
+    messages.map((message) => message.ruleId).sort(),
+    [
+      "a11ygraf/missing-button-name",
+      "a11ygraf/missing-prop-passthrough",
+    ]
+  );
+  const passthroughMessage = messages.find(
+    (message) => message.ruleId === "a11ygraf/missing-prop-passthrough"
+  );
+  assert.match(passthroughMessage.message, /id/);
+  assert.doesNotMatch(passthroughMessage.message, /aria-label/);
+});
+
+test("recognizes text children forwarded through a custom button wrapper", () => {
+  const messages = verifyPackagedRule(
+    `function TextButton({ children }) {
+      return <div role={"button"}>{children}</div>;
+    }
+    function App() {
+      return <><TextButton /><TextButton>{null}</TextButton><TextButton>Save</TextButton></>;
+    }`,
+    "missing-button-name"
+  );
+
+  assert.equal(messages.length, 0);
+});
+
+test("reports text children swallowed by a custom button wrapper", () => {
+  const messages = verifyPackagedRule(
+    `function TextButton({ disabled }) {
+      return <button disabled={disabled} />;
+    }
+    function App() {
+      return <TextButton>Save</TextButton>;
+    }`,
+    "missing-button-name"
+  );
+
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].message, /TextButton/);
+});
+
+test("tracks image alternative text across custom image wrappers", () => {
+  const forwarded = verifyPackagedRule(
+    `function AvatarImage({ altText }) {
+      return <img alt={altText} />;
+    }
+    function App() {
+      return <><AvatarImage altText="Profile photo" /><AvatarImage altText="" /></>;
+    }`,
+    "missing-img-alt"
+  );
+  const swallowed = verifyPackagedRule(
+    `function AvatarImage({ src }) {
+      return <img src={src} />;
+    }
+    function App() {
+      return <AvatarImage alt="Profile photo" />;
+    }`,
+    "missing-img-alt"
+  );
+
+  assert.equal(forwarded.length, 0);
+  assert.equal(swallowed.length, 1);
+});
+
+test("tracks accessible names and children across custom link wrappers", () => {
+  const forwarded = verifyPackagedRule(
+    `function AppLink({ label }) {
+      return <a><span>{label}</span></a>;
+    }
+    function App() {
+      return <AppLink label="Documentation" />;
+    }`,
+    "missing-link-name"
+  );
+  const swallowed = verifyPackagedRule(
+    `function AppLink({ href }) {
+      return <a href={href} />;
+    }
+    function App() {
+      return <AppLink aria-label="Documentation" />;
+    }`,
+    "missing-link-name"
+  );
+
+  assert.equal(forwarded.length, 0);
+  assert.equal(swallowed.length, 1);
+});
+
+test("does not report a dropped aria-label when a tab link keeps its visible name", () => {
+  const messages = verifyAllPackagedRules(
+    `function HorizontalTabItem({ name }) {
+      return <Link><span>{translate(name)}</span></Link>;
+    }
+    function App() {
+      return <HorizontalTabItem name="Settings" aria-label="Settings tab" />;
+    }`
+  );
+
+  assert.equal(messages.length, 0, JSON.stringify(messages));
+});
+
+test("reports a SettingsToggle whose title is not associated with its switch", () => {
+  const messages = verifyPackagedRule(
+    `type SettingsToggleProps = { title: string };
+    function SettingsToggle({ title }: SettingsToggleProps) {
+      return <><Switch /><span>{title}</span></>;
+    }`,
+    "missing-control-label"
+  );
+
+  assert.equal(messages.length, 1, JSON.stringify(messages));
+  assert.match(messages[0].message, /SettingsToggle/);
+});
+
+test("deduplicates definition-level dialog-name and general passthrough reports", () => {
+  const messages = verifyAllPackagedRules(
+    `type CommandDialogProps = React.ComponentProps<typeof Dialog>;
+    function CommandDialog({ children, ...props }: CommandDialogProps) {
+      return <Dialog {...props}><DialogContent>{children}</DialogContent></Dialog>;
+    }`
+  );
+
+  assert.equal(messages.length, 1, JSON.stringify(messages));
+  assert.equal(messages[0].ruleId, "a11ygraf/missing-dialog-name");
+});
+
+test("tracks custom label props across form-control wrappers", () => {
+  const forwarded = verifyPackagedRule(
+    `function SearchInput({ label }) {
+      return <label>{label}<input /></label>;
+    }
+    function SearchField({ label, id }) {
+      return <><label htmlFor={id}>{label}</label><input id={id} /></>;
+    }
+    function App() {
+      return <><SearchInput label="Search" /><SearchField id="query" label="Query" /></>;
+    }`,
+    "missing-control-label"
+  );
+  const swallowed = verifyPackagedRule(
+    `function SearchInput({ disabled }) {
+      return <input disabled={disabled} />;
+    }
+    function App() {
+      return <SearchInput label="Search" />;
+    }`,
+    "missing-control-label"
+  );
+
+  assert.equal(forwarded.length, 0);
+  assert.equal(swallowed.length, 1);
+});
+
+test("tracks accessible names across custom dialog wrappers", () => {
+  const forwarded = verifyPackagedRule(
+    `function ConfirmDialog({ labelText }) {
+      return <div role="dialog" aria-label={labelText} />;
+    }
+    function App() {
+      return <ConfirmDialog labelText="Confirm changes" />;
+    }`,
+    "missing-dialog-name"
+  );
+  const swallowed = verifyPackagedRule(
+    `function ConfirmDialog({ children }) {
+      return <div role="dialog">{children}</div>;
+    }
+    function App() {
+      return <ConfirmDialog label="Confirm changes" />;
+    }`,
+    "missing-dialog-name"
+  );
+
+  assert.equal(forwarded.length, 0);
+  assert.equal(swallowed.length, 1);
+});
+
+test("tracks iframe titles across custom frame wrappers", () => {
+  const forwarded = verifyPackagedRule(
+    `function VideoFrame({ title }) {
+      return <iframe title={title} />;
+    }
+    function App() {
+      return <VideoFrame title="Product tour" />;
+    }`,
+    "missing-iframe-title"
+  );
+  const swallowed = verifyPackagedRule(
+    `function VideoFrame({ src }) {
+      return <iframe src={src} />;
+    }
+    function App() {
+      return <VideoFrame title="Product tour" />;
+    }`,
+    "missing-iframe-title"
+  );
+
+  assert.equal(forwarded.length, 0);
+  assert.equal(swallowed.length, 1);
 });
 
 test("classifies an unresolved import as unverified", async () => {

@@ -23,10 +23,13 @@ test("CLI loads target rules and accepts warning severity", (t) => {
           name: "Custom data passthrough",
           severity: "warning",
           match: {
-            componentPattern: "^CustomInput$",
+            componentPattern: "^(CustomInput|ReviewInput)$",
             triggerAttributes: ["data-*"],
           },
-          evaluation: { boundaryCheck: "restSpreadOrForwardRef" },
+          evaluation: {
+            boundaryCheck: "restSpreadOrForwardRef",
+            definitionCheck: "restPropsReview",
+          },
           message: "{{tagName}} did not forward {{matchedProps}}",
         },
       ],
@@ -34,7 +37,11 @@ test("CLI loads target rules and accepts warning severity", (t) => {
   );
   fs.writeFileSync(
     path.join(targetDir, "fixture.tsx"),
-    'function CustomInput({ id }: { id?: string }) { return <div id={id} />; } function App() { return <CustomInput data-state="open" aria-label="Name" />; }'
+    'function CustomInput({ id }: { id?: string }) { return <div id={id} />; } function ReviewInput({ ...props }) { return <DatePicker {...props} />; } function App() { return <CustomInput data-state="open" aria-label="Name" />; }'
+  );
+  fs.writeFileSync(
+    path.join(targetDir, "fixture.spec.tsx"),
+    'function CustomInput({ id }: { id?: string }) { return <div id={id} />; } function App() { return <CustomInput data-state="test" />; }'
   );
 
   const graphPath = path.join(targetDir, "output", "graph-data.json");
@@ -47,9 +54,23 @@ test("CLI loads target rules and accepts warning severity", (t) => {
   );
 
   assert.match(output, /CustomInput did not forward data-state/);
+  assert.equal((output.match(/CustomInput did not forward data-state/g) || []).length, 1);
   assert.match(output, /Completed\. 0 violation\(s\) and 1 warning\(s\) found\./);
+  assert.match(output, /need additional runtime accessibility testing/);
   assert.match(output, /Graph data written to/);
   const graphData = JSON.parse(fs.readFileSync(graphPath, "utf8"));
   assert.ok(graphData.nodes.length > 0);
   assert.ok(graphData.edges.length > 0);
+  const reviewNode = graphData.nodes.find((node) =>
+    node.label.startsWith("ReviewInput")
+  );
+  assert.equal(reviewNode.status, "unverified");
+  assert.match(
+    reviewNode.failureReason,
+    /No concrete caller-side failure was reported/
+  );
+  assert.match(
+    reviewNode.failureReason,
+    /could not confirm that rest props reach a verified native target/
+  );
 });

@@ -85,7 +85,13 @@ export function validateRulesConfig(input) {
             const { boundaryCheck, requiredTargetProps, definitionCheck, targetRequirements, } = rule.evaluation;
             if (boundaryCheck !== undefined &&
                 boundaryCheck !== "restSpreadOrForwardRef" &&
-                boundaryCheck !== "explicitPropBinding") {
+                boundaryCheck !== "explicitPropBinding" &&
+                boundaryCheck !== "discernibleButtonName" &&
+                boundaryCheck !== "imageAltPassthrough" &&
+                boundaryCheck !== "linkNamePassthrough" &&
+                boundaryCheck !== "controlLabelPassthrough" &&
+                boundaryCheck !== "dialogNamePassthrough" &&
+                boundaryCheck !== "iframeTitlePassthrough") {
                 throw new Error(`${prefix}.evaluation.boundaryCheck is not supported`);
             }
             if (requiredTargetProps !== undefined &&
@@ -94,7 +100,8 @@ export function validateRulesConfig(input) {
                 throw new Error(`${prefix}.evaluation.requiredTargetProps must be strings`);
             }
             if (definitionCheck !== undefined &&
-                definitionCheck !== "restPropsPassthrough") {
+                definitionCheck !== "restPropsPassthrough" &&
+                definitionCheck !== "restPropsReview") {
                 throw new Error(`${prefix}.evaluation.definitionCheck is not supported`);
             }
             if (targetRequirements !== undefined &&

@@ -1,3 +1,4 @@
+/** Collects component-boundary results in memory and exports them for the graph visualizer. */
 // eslint-rules/graph-exporter.ts
 import * as fs from "fs";
 import * as path from "path";
@@ -27,6 +28,7 @@ const graphStore = {
   edges: [] as GraphEdge[],
 };
 
+/** Counts recorded component nodes by violation and unverified status. */
 export function getGraphSummary(): { violations: number; unverified: number } {
   const nodes = Array.from(graphStore.nodes.values());
   return {
@@ -35,6 +37,7 @@ export function getGraphSummary(): { violations: number; unverified: number } {
   };
 }
 
+/** Writes the accumulated graph as JSON, returning false when export is disabled or empty. */
 export function exportGraph(outputPath?: string): boolean {
   if (process.env.A11YGRAF_DISABLE_GRAPH_EXPORT === "1") return false;
   if (graphStore.nodes.size === 0) return false;
@@ -65,10 +68,12 @@ export function exportGraph(outputPath?: string): boolean {
   return true;
 }
 
+/** Adds or replaces a graph node, keyed by its stable identifier. */
 export function recordNode(node: GraphNode): void {
   graphStore.nodes.set(node.id, node);
 }
 
+/** Appends a graph edge describing a prop-passing relationship. */
 export function recordEdge(edge: GraphEdge): void {
   graphStore.edges.push(edge);
 }

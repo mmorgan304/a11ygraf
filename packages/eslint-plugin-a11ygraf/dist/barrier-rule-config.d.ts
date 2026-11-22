@@ -8,9 +8,9 @@ export interface BarrierRule {
         excludeAttributes?: string[];
     };
     evaluation?: {
-        boundaryCheck?: "restSpreadOrForwardRef" | "explicitPropBinding";
+        boundaryCheck?: "restSpreadOrForwardRef" | "explicitPropBinding" | "discernibleButtonName" | "imageAltPassthrough" | "linkNamePassthrough" | "controlLabelPassthrough" | "dialogNamePassthrough" | "iframeTitlePassthrough";
         requiredTargetProps?: string[];
-        definitionCheck?: "restPropsPassthrough";
+        definitionCheck?: "restPropsPassthrough" | "restPropsReview";
         targetRequirements?: Record<string, {
             elements?: string[];
             roles?: string[];

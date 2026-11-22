@@ -14,7 +14,7 @@
             },
             "evaluation": {
                 "boundaryCheck": "restSpreadOrForwardRef",
-                "definitionCheck": "restPropsPassthrough",
+                "definitionCheck": "restPropsReview",
                 "targetRequirements": {
                     "htmlFor": {
                         "elements": ["label"]
@@ -73,6 +73,95 @@
                 }
             },
             "message": "Component '{{tagName}}' accepts '{{matchedProps}}' but does not bind it to an internal interactive element."
+        },
+        {
+            "id": "missing-button-name",
+            "name": "Missing Accessible Button Name",
+            "severity": "error",
+            "description": "Custom Button wrappers must expose discernible text or forward naming attributes to their internal button.",
+            "match": {
+                "componentPattern": "^(.*Button|Button)$",
+                "triggerAttributes": [
+                    "aria-label",
+                    "aria-labelledby",
+                    "title",
+                    "children"
+                ]
+            },
+            "evaluation": {
+                "boundaryCheck": "discernibleButtonName"
+            },
+            "message": "Button component '{{tagName}}' does not forward the supplied name ({{matchedProps}}) to its internal button."
+        },
+        {
+            "id": "missing-img-alt",
+            "name": "Missing Image Alternative Text",
+            "severity": "error",
+            "description": "Custom image wrappers must forward a supplied alternative text or accessible name to their internal image.",
+            "match": {
+                "componentPattern": "^(.*Image|.*Img|Image|Img)$",
+                "triggerAttributes": ["alt", "altText", "aria-label", "aria-labelledby"]
+            },
+            "evaluation": {
+                "boundaryCheck": "imageAltPassthrough"
+            },
+            "message": "Image component '{{tagName}}' does not forward the supplied alternative text ({{matchedProps}}) to its internal image."
+        },
+        {
+            "id": "missing-link-name",
+            "name": "Missing Link Name",
+            "severity": "error",
+            "description": "Custom link wrappers must forward a supplied name or children to their internal link.",
+            "match": {
+                "componentPattern": "^(.*Link|Link|Anchor|.*TabItem)$",
+                "triggerAttributes": ["aria-label", "aria-labelledby", "title", "label", "labelText", "name", "children"]
+            },
+            "evaluation": {
+                "boundaryCheck": "linkNamePassthrough"
+            },
+            "message": "Link component '{{tagName}}' does not forward the supplied name ({{matchedProps}}) to its internal link."
+        },
+        {
+            "id": "missing-control-label",
+            "name": "Missing Control Label",
+            "severity": "error",
+            "description": "Custom form-control wrappers must forward a supplied accessible name or label to their internal control.",
+            "match": {
+                "componentPattern": "^(.*Input|.*Select|.*Textarea|.*Checkbox|.*Radio|.*Switch|.*Combobox|.*Control|SettingsToggle)$",
+                "triggerAttributes": ["aria-label", "aria-labelledby", "title", "label", "labelText"]
+            },
+            "evaluation": {
+                "boundaryCheck": "controlLabelPassthrough"
+            },
+            "message": "Control component '{{tagName}}' does not forward the supplied label ({{matchedProps}}) to its internal control."
+        },
+        {
+            "id": "missing-dialog-name",
+            "name": "Missing Dialog Name",
+            "severity": "error",
+            "description": "Custom dialog wrappers must forward a supplied accessible name to their internal dialog.",
+            "match": {
+                "componentPattern": "^(.*Dialog|.*Modal|Dialog|Modal)$",
+                "triggerAttributes": ["aria-label", "aria-labelledby", "title", "label", "labelText"]
+            },
+            "evaluation": {
+                "boundaryCheck": "dialogNamePassthrough"
+            },
+            "message": "Dialog component '{{tagName}}' does not forward the supplied name ({{matchedProps}}) to its internal dialog."
+        },
+        {
+            "id": "missing-iframe-title",
+            "name": "Missing Iframe Title",
+            "severity": "error",
+            "description": "Custom iframe wrappers must forward a supplied title to their internal iframe.",
+            "match": {
+                "componentPattern": "^(.*Iframe|.*Frame|Iframe)$",
+                "triggerAttributes": ["title"]
+            },
+            "evaluation": {
+                "boundaryCheck": "iframeTitlePassthrough"
+            },
+            "message": "Iframe component '{{tagName}}' does not forward the supplied title ({{matchedProps}}) to its internal iframe."
         }
     ]
 }

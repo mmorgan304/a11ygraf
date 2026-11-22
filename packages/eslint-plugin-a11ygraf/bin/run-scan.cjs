@@ -94,6 +94,17 @@ async function run() {
     overrideConfigFile: true,
     overrideConfig: [
       {
+        ignores: [
+          "**/*.test.ts",
+          "**/*.test.tsx",
+          "**/*.spec.ts",
+          "**/*.spec.tsx",
+          "**/__tests__/**",
+          "**/test/**",
+          "**/tests/**",
+        ],
+      },
+      {
         files: ["**/*.ts", "**/*.tsx"],
         languageOptions: {
           parser: tsParser,
@@ -147,7 +158,7 @@ async function run() {
   }
   if (graphSummary?.unverified > 0) {
     console.log(
-      `[a11ygraf] ${graphSummary.unverified} component boundary/boundaries could not be verified (not included in violations).`
+      `[a11ygraf] ${graphSummary.unverified} component boundary/boundaries need additional runtime accessibility testing (not counted as violations). Use the dashboard's "Needs testing" view for details.`
     );
   }
 

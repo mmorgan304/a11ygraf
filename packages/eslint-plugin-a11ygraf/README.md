@@ -134,9 +134,10 @@ the target repository's root:
 npm exec -- a11ygraf --graph-output ./graph-data.json
 ```
 
-The CLI currently lints `*.ts` and `*.tsx` files. It prints findings by file,
-then reports the number of violations and warnings. It also reports
-unverified-boundary counts separately.
+The CLI scans `*.ts` and `*.tsx` source files, excluding conventional test files
+(`*.test.*`, `*.spec.*`, and files under `test`, `tests`, or `__tests__`
+directories). It prints findings by file, then reports the number of violations
+and warnings. It also reports unverified-boundary counts separately.
 
 ### View the graph
 
@@ -149,6 +150,12 @@ npm run dev
 Then run a scan. After linting completes, the CLI explicitly writes the graph
 to `packages/visualizer-dashboard/public/graph-data.json`. Open the dashboard
 URL printed by the development server (usually `http://localhost:5173`).
+Select **Needs testing** to see unverified component boundaries as a list with
+their source paths and reasons. Use the reason filter to narrow the list; entries
+with the same displayed reason are grouped even if different rules produced
+them. These entries are not confirmed violations.
+
+Dashboard styles are in `packages/visualizer-dashboard/src/styles.css`.
 
 Alternatively, pass `--ui` to the scanner to ask it to open that URL after the
 scan:
@@ -206,14 +213,20 @@ Each rule supports:
     a target directly.
 - `evaluation.requiredTargetProps` (optional): restricts explicit target checks
   to listed properties.
-- `evaluation.definitionCheck` (optional): `"restPropsPassthrough"` also checks
-  matching component definitions that accept rest props, even without a
-  triggering call site.
+- `evaluation.definitionCheck` (optional):
+  - `"restPropsPassthrough"` reports a definition-level failure when rest props
+    do not reach a verified native target.
+  - `"restPropsReview"` records an unverified graph node instead, recommending
+    runtime accessibility testing without reporting a violation.
 - `evaluation.targetRequirements` (optional): map attribute names to target
   requirements. Each entry can list allowed intrinsic `elements` and/or ARIA
   `roles`. If both are provided, a match in either list is accepted. If no
   entry is configured for a prop, no additional element or role restriction is
   applied.
+
+  The packaged `missing-prop-passthrough` rule reports violations only for
+  concrete call-site props. It uses `restPropsReview` to flag opaque or otherwise
+  unverified definitions as needing runtime accessibility testing.
 
 The scanner rejects malformed configurations with an error identifying the
 invalid field. Component patterns are JavaScript regular expressions;

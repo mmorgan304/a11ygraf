@@ -196,36 +196,20 @@ function getNodeFilePath(node: GraphNodeData): string {
   return node.filePath || node.id.split("::")[0] || node.id;
 }
 
-function getNodeStyle(
+function getNodeLabel(node: GraphNodeData): string {
+  const status =
+    node.status === "unverified" ? "NEEDS TESTING" : node.status.toUpperCase();
+  const reason = node.failureReason
+    ? `\n${node.status === "unverified" ? "Testing note: " : "❌ "}${node.failureReason}`
+    : "";
+  return `${node.label}\nStatus: ${status}${reason}`;
+}
+
+function getNodeClassName(
   status: GraphNodeData["status"],
   isFileNode = false
-): Node["style"] {
-  return {
-    background: isFileNode
-      ? "#e0f2fe"
-      : status === "violation"
-      ? "#fef2f2"
-      : status === "pass"
-      ? "#f0fdf4"
-      : status === "unverified"
-      ? "#fffbeb"
-      : "#f8fafc",
-    border: `2px solid ${
-      isFileNode
-        ? "#0284c7"
-        : status === "violation"
-        ? "#ef4444"
-        : status === "pass"
-        ? "#22c55e"
-        : status === "unverified"
-        ? "#d97706"
-        : "#64748b"
-    }`,
-    borderRadius: isFileNode ? "12px" : "8px",
-    padding: "10px",
-    fontSize: "12px",
-    width: 220,
-  };
+): string {
+  return `graph-node graph-node--${isFileNode ? "file" : status}`;
 }
 
 function toFlowEdge(
@@ -234,6 +218,13 @@ function toFlowEdge(
 ): Edge {
   const isSwallowed = edge.passthroughStatus === "swallowed";
   const isUnverified = edge.passthroughStatus === "unverified";
+  const edgeType = isContainment
+    ? "containment"
+    : isSwallowed
+    ? "swallowed"
+    : isUnverified
+    ? "unverified"
+    : "forwarded";
   return {
     id: edge.id,
     source: edge.source,
@@ -244,22 +235,12 @@ function toFlowEdge(
       : edge.passedAttributes?.length
       ? `[${edge.passedAttributes.join(", ")}]`
       : "",
-    style: {
-      stroke: isContainment
-        ? "#94a3b8"
-        : isSwallowed
-        ? "#ef4444"
-        : isUnverified
-        ? "#d97706"
-        : "#22c55e",
-      strokeWidth: isContainment ? 1 : 2,
-      ...(isContainment || isUnverified ? { strokeDasharray: "5 5" } : {}),
-    },
+    className: `graph-edge graph-edge--${edgeType}`,
     markerEnd: isContainment
       ? undefined
       : {
           type: MarkerType.ArrowClosed,
-          color: isSwallowed ? "#ef4444" : isUnverified ? "#d97706" : "#22c55e",
+          color: `var(--graph-edge-${edgeType})`,
         },
   };
 }
@@ -339,11 +320,9 @@ function getViolationView(
       data: {
         label: isFileNode
           ? `${node.label}\nSource file · ${node.members.length} related nodes`
-          : `${node.label}\nStatus: ${status.toUpperCase()}${
-              node.failureReason ? `\n❌ ${node.failureReason}` : ""
-            }`,
+          : getNodeLabel(node),
       },
-      style: getNodeStyle(status, isFileNode),
+      className: getNodeClassName(status, isFileNode),
     };
   });
   const edges: Edge[] = [
@@ -429,14 +408,7 @@ function getClusterView(
           clusterKey: cluster.filePath,
           label: `${cluster.label}\n${cluster.members.length} nodes · ${violations} violations\nClick to expand`,
         },
-        style: {
-          background: violations ? "#fef2f2" : "#f8fafc",
-          border: `2px solid ${violations ? "#ef4444" : "#64748b"}`,
-          borderRadius: "12px",
-          padding: "14px",
-          fontSize: "13px",
-          width: 230,
-        },
+        className: `graph-cluster${violations ? " graph-cluster--violation" : ""}`,
       });
       cluster.members.forEach((member) =>
         renderedIdForNode.set(member.id, cluster.id)
@@ -452,14 +424,7 @@ function getClusterView(
         clusterKey: cluster.filePath,
         label: `${cluster.label}\n${cluster.members.length} nodes · ${violations} violations · click to collapse`,
       },
-      style: {
-        background: "#e0f2fe",
-        border: "2px solid #0284c7",
-        borderRadius: "12px",
-        padding: "12px",
-        fontSize: "12px",
-        width: 220,
-      },
+      className: "graph-cluster graph-cluster--expanded",
     });
 
     const radius = Math.max(280, 80 * Math.sqrt(cluster.members.length));
@@ -475,11 +440,9 @@ function getClusterView(
         type: "default",
         position,
         data: {
-          label: `${member.label}\nStatus: ${member.status.toUpperCase()}${
-            member.failureReason ? `\n❌ ${member.failureReason}` : ""
-          }`,
+          label: getNodeLabel(member),
         },
-        style: getNodeStyle(member.status),
+        className: getNodeClassName(member.status),
       });
       containmentEdges.push({
         id: `e-${cluster.id}-${member.id}-contains`,

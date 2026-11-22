@@ -1,0 +1,259 @@
+:root {
+  --graph-background: #cbd5e1;
+  --graph-edge-swallowed: #ef4444;
+  --graph-edge-unverified: #d97706;
+  --graph-edge-forwarded: #22c55e;
+}
+
+.dashboard {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard__graph {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.toolbar {
+  margin: 16px;
+  padding: 12px 18px;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  z-index: 10;
+  font-family: sans-serif;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+
+.toolbar__title {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.toolbar__summary {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.toolbar__summary--error {
+  color: #c01111;
+}
+
+.toolbar__views {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.toolbar__button {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: bold;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.toolbar__button--violations {
+  --button-color: #c01111;
+}
+
+.toolbar__button--unverified {
+  --button-color: #d97706;
+}
+
+.toolbar__button--all {
+  --button-color: #475569;
+}
+
+.toolbar__button[aria-pressed] {
+  color: var(--button-color);
+  background-color: #f8fafc;
+  border: 1px solid var(--button-color);
+}
+
+.toolbar__button[aria-pressed="true"] {
+  color: #fff;
+  background-color: var(--button-color);
+}
+
+.toolbar__upload {
+  color: #fff;
+  background-color: #2563eb;
+}
+
+.toolbar__file-input {
+  display: none;
+}
+
+.testing-list {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  background: #f8fafc;
+  font-family: sans-serif;
+  color: #0f172a;
+}
+
+.testing-list__content {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.testing-list__title {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.testing-list__introduction {
+  margin: 0 0 20px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.testing-list__filter {
+  margin-bottom: 20px;
+}
+
+.testing-list__filter-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.testing-list__select {
+  max-width: 100%;
+  width: 720px;
+  padding: 8px;
+  font: inherit;
+}
+
+.testing-list__count {
+  margin: 8px 0 0;
+  color: #475569;
+  font-size: 13px;
+}
+
+.testing-list__items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.testing-list__item {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #d97706;
+  border-radius: 6px;
+  padding: 16px;
+}
+
+.testing-list__item-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.testing-list__path,
+.testing-list__rule {
+  color: #475569;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.testing-list__path {
+  margin: 0 0 10px;
+}
+
+.testing-list__rule {
+  margin: 0 0 6px;
+}
+
+.testing-list__reason {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.react-flow__node.graph-node {
+  background: #f8fafc;
+  border: 2px solid #64748b;
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 12px;
+  width: 220px;
+}
+
+.react-flow__node.graph-node--violation {
+  background: #fef2f2;
+  border-color: #ef4444;
+}
+
+.react-flow__node.graph-node--pass {
+  background: #f0fdf4;
+  border-color: #22c55e;
+}
+
+.react-flow__node.graph-node--unverified {
+  background: #fffbeb;
+  border-color: #d97706;
+}
+
+.react-flow__node.graph-node--file {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  border-radius: 12px;
+}
+
+.react-flow__node.graph-cluster {
+  background: #f8fafc;
+  border: 2px solid #64748b;
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 13px;
+  width: 230px;
+}
+
+.react-flow__node.graph-cluster--violation {
+  background: #fef2f2;
+  border-color: #ef4444;
+}
+
+.react-flow__node.graph-cluster--expanded {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  padding: 12px;
+  font-size: 12px;
+  width: 220px;
+}
+
+.graph-edge .react-flow__edge-path {
+  stroke-width: 2;
+}
+
+.graph-edge--swallowed .react-flow__edge-path {
+  stroke: var(--graph-edge-swallowed);
+}
+
+.graph-edge--unverified .react-flow__edge-path {
+  stroke: var(--graph-edge-unverified);
+  stroke-dasharray: 5 5;
+}
+
+.graph-edge--forwarded .react-flow__edge-path {
+  stroke: var(--graph-edge-forwarded);
+}
+
+.graph-edge--containment .react-flow__edge-path {
+  stroke: #94a3b8;
+  stroke-width: 1;
+  stroke-dasharray: 5 5;
+}

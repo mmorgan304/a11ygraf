@@ -11,9 +11,17 @@ export interface BarrierRule {
     excludeAttributes?: string[];
   };
   evaluation?: {
-    boundaryCheck?: "restSpreadOrForwardRef" | "explicitPropBinding";
+    boundaryCheck?:
+      | "restSpreadOrForwardRef"
+      | "explicitPropBinding"
+      | "discernibleButtonName"
+      | "imageAltPassthrough"
+      | "linkNamePassthrough"
+      | "controlLabelPassthrough"
+      | "dialogNamePassthrough"
+      | "iframeTitlePassthrough";
     requiredTargetProps?: string[];
-    definitionCheck?: "restPropsPassthrough";
+    definitionCheck?: "restPropsPassthrough" | "restPropsReview";
     targetRequirements?: Record<
       string,
       {
@@ -153,7 +161,13 @@ export function validateRulesConfig(input: unknown): BarrierRulesConfig {
       if (
         boundaryCheck !== undefined &&
         boundaryCheck !== "restSpreadOrForwardRef" &&
-        boundaryCheck !== "explicitPropBinding"
+        boundaryCheck !== "explicitPropBinding" &&
+        boundaryCheck !== "discernibleButtonName" &&
+        boundaryCheck !== "imageAltPassthrough" &&
+        boundaryCheck !== "linkNamePassthrough" &&
+        boundaryCheck !== "controlLabelPassthrough" &&
+        boundaryCheck !== "dialogNamePassthrough" &&
+        boundaryCheck !== "iframeTitlePassthrough"
       ) {
         throw new Error(`${prefix}.evaluation.boundaryCheck is not supported`);
       }
@@ -166,7 +180,8 @@ export function validateRulesConfig(input: unknown): BarrierRulesConfig {
       }
       if (
         definitionCheck !== undefined &&
-        definitionCheck !== "restPropsPassthrough"
+        definitionCheck !== "restPropsPassthrough" &&
+        definitionCheck !== "restPropsReview"
       ) {
         throw new Error(`${prefix}.evaluation.definitionCheck is not supported`);
       }

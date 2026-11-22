@@ -1,3 +1,4 @@
+/** Resolves and caches local imported component ASTs for boundary analysis. */
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse } from "@typescript-eslint/parser";
@@ -18,6 +19,7 @@ const parsedImportedFiles = new Map<string, ParsedImportedFile>();
 const maxCachedImportedFiles = 256;
 const extensions = [".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts"];
 
+/** Resolves and parses an imported module, returning its requested component or a reason it could not be checked. */
 export function loadImportedComponent(
   currentFilePath: string,
   importSource: string,
@@ -53,10 +55,12 @@ export function loadImportedComponent(
   }
 }
 
+/** Drops parsed modules so subsequent lookups reread their current contents. */
 export function clearImportedComponentCache(): void {
   parsedImportedFiles.clear();
 }
 
+/** Retrieves a component from the parsed-file cache, refreshing stale entries and evicting old ones. */
 function findImportedComponent(
   filePath: string,
   exportedName: string
@@ -98,6 +102,7 @@ function findImportedComponent(
   return cached.components.get(exportedName) || null;
 }
 
+/** Finds a named function or variable component among a module's top-level exports and declarations. */
 function findComponentNodeInAST(
   ast: ESTree.Program,
   exportedName: string
@@ -140,6 +145,7 @@ function findComponentNodeInAST(
   return null;
 }
 
+/** Resolves an import path directly or by trying the supported source extensions. */
 function resolveFilePath(baseDir: string, relativePath: string): string | null {
   const candidate = path.resolve(baseDir, relativePath);
   if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {

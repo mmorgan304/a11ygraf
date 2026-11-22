@@ -65,7 +65,7 @@
 }
 
 .toolbar__button--unverified {
-  --button-color: #d97706;
+  --button-color: #800080;
 }
 
 .toolbar__button--all {
@@ -141,6 +141,23 @@
   font-size: 13px;
 }
 
+.testing-list__export {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: #2563eb;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.testing-list__export:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .testing-list__items {
   list-style: none;
   padding: 0;
@@ -152,7 +169,7 @@
 .testing-list__item {
   background: #fff;
   border: 1px solid #e2e8f0;
-  border-left: 4px solid #d97706;
+  border-left: 4px solid #800080;
   border-radius: 6px;
   padding: 16px;
 }
@@ -185,7 +202,7 @@
 
 .react-flow__node.graph-node {
   background: #f8fafc;
-  border: 2px solid #64748b;
+  border: 2px solid #607390;
   border-radius: 8px;
   padding: 10px;
   font-size: 12px;
@@ -194,7 +211,7 @@
 
 .react-flow__node.graph-node--violation {
   background: #fef2f2;
-  border-color: #ef4444;
+  border-color: #c01111;
 }
 
 .react-flow__node.graph-node--pass {
@@ -204,7 +221,7 @@
 
 .react-flow__node.graph-node--unverified {
   background: #fffbeb;
-  border-color: #d97706;
+  border-color: #800080;
 }
 
 .react-flow__node.graph-node--file {
@@ -215,7 +232,7 @@
 
 .react-flow__node.graph-cluster {
   background: #f8fafc;
-  border: 2px solid #64748b;
+  border: 2px solid #607390;
   border-radius: 12px;
   padding: 14px;
   font-size: 13px;
@@ -224,7 +241,7 @@
 
 .react-flow__node.graph-cluster--violation {
   background: #fef2f2;
-  border-color: #ef4444;
+  border-color: #c01111;
 }
 
 .react-flow__node.graph-cluster--expanded {
@@ -253,7 +270,7 @@
 }
 
 .graph-edge--containment .react-flow__edge-path {
-  stroke: #94a3b8;
+  stroke: #607390;
   stroke-width: 1;
   stroke-dasharray: 5 5;
 }

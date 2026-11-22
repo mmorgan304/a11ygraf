@@ -27,7 +27,7 @@ export const GraphVisualizerToolbar: React.FC<GraphVisualizerToolbarProps> = ({
   onToggleIsolatedFiles,
   onFileUpload,
 }) => (
-  <div className="toolbar">
+  <header className="toolbar">
     <div>
       <h1 className="toolbar__title">
         A11y Barrier Inspector
@@ -85,5 +85,5 @@ export const GraphVisualizerToolbar: React.FC<GraphVisualizerToolbarProps> = ({
         className="toolbar__file-input"
       />
     </label>
-  </div>
+  </header>
 );

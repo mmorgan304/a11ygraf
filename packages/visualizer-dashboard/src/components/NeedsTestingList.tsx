@@ -1,8 +1,45 @@
 import React, { useEffect, useMemo, useState } from "react";
-import type { GraphNodeData } from "./graphLayout";
+import type { GraphEdgeData, GraphNodeData } from "./graphLayout";
 
 interface NeedsTestingListProps {
   nodes: GraphNodeData[];
+  edges?: GraphEdgeData[];
+  scanGeneratedAt?: string;
+}
+
+interface TestingEntry {
+  node: GraphNodeData;
+  rule?: string;
+  explanation: string;
+}
+
+export function createNeedsTestingReport(
+  entries: TestingEntry[],
+  activeReason: string,
+  edges: GraphEdgeData[],
+  scanGeneratedAt?: string
+) {
+  const callSites = new Map<string, GraphEdgeData[]>();
+  edges.forEach((edge) => {
+    if (edge.relation === "containment") return;
+    const sites = callSites.get(edge.target) || [];
+    sites.push(edge);
+    callSites.set(edge.target, sites);
+  });
+
+  return {
+    version: "1.0",
+    generatedAt: new Date().toISOString(),
+    scanGeneratedAt: scanGeneratedAt ?? null,
+    reasonFilter: activeReason || null,
+    count: entries.length,
+    items: entries.map(({ node, rule, explanation }) => ({
+      ...node,
+      displayedReason: explanation,
+      rule: rule ?? null,
+      callSites: callSites.get(node.id) || [],
+    })),
+  };
 }
 
 function getTestingDetails(reason?: string): { rule?: string; explanation: string } {
@@ -34,7 +71,11 @@ function getTestingDetails(reason?: string): { rule?: string; explanation: strin
   return { rule, explanation };
 }
 
-export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({ nodes }) => {
+export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({
+  nodes,
+  edges,
+  scanGeneratedAt,
+}) => {
   const [selectedReason, setSelectedReason] = useState("");
   const entries = useMemo(
     () => nodes.map((node) => ({ node, ...getTestingDetails(node.failureReason) })),
@@ -58,6 +99,26 @@ export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({ nodes }) => 
   const visibleEntries = activeReason
     ? entries.filter(({ explanation }) => explanation === activeReason)
     : entries;
+
+  const exportReport = () => {
+    const report = createNeedsTestingReport(
+      visibleEntries,
+      activeReason,
+      edges || [],
+      scanGeneratedAt
+    );
+    const blob = new Blob([JSON.stringify(report, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "a11ygraf-needs-testing.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
 
   return (
     <main className="testing-list">
@@ -89,6 +150,14 @@ export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({ nodes }) => 
               <p aria-live="polite" className="testing-list__count">
                 Showing {visibleEntries.length} of {entries.length} components
               </p>
+              <button
+                type="button"
+                className="testing-list__export"
+                onClick={exportReport}
+                disabled={visibleEntries.length === 0}
+              >
+                Export displayed items as JSON
+              </button>
             </div>
             <ul className="testing-list__items">
               {visibleEntries.map(({ node, rule, explanation }) => (
@@ -105,6 +174,14 @@ export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({ nodes }) => 
                   <p className="testing-list__reason">
                     {explanation}
                   </p>
+                  {(edges || []).filter((edge) => edge.target === node.id && edge.trace?.length).map((edge) => (
+                    <details key={edge.id}>
+                      <summary>Prop trace from {edge.source.split("::")[0]}{edge.line ? `:${edge.line}` : ""}</summary>
+                      <ol>
+                        {edge.trace?.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}
+                      </ol>
+                    </details>
+                  ))}
                 </li>
               ))}
             </ul>

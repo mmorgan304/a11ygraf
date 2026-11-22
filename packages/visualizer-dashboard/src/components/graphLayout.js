@@ -149,6 +149,90 @@ function toFlowEdge(edge, isContainment = false) {
             },
     };
 }
+function calculateViolationLayout(nodes, edges) {
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const neighbors = new Map(nodes.map((node) => [node.id, new Set()]));
+    for (const edge of edges) {
+        if (!nodeById.has(edge.source) || !nodeById.has(edge.target))
+            continue;
+        neighbors.get(edge.source)?.add(edge.target);
+        neighbors.get(edge.target)?.add(edge.source);
+    }
+    const components = [];
+    const visited = new Set();
+    for (const node of nodes) {
+        if (visited.has(node.id))
+            continue;
+        const component = [];
+        const pending = [node.id];
+        visited.add(node.id);
+        while (pending.length) {
+            const current = pending.pop();
+            component.push(nodeById.get(current));
+            for (const neighbor of neighbors.get(current) || []) {
+                if (!visited.has(neighbor)) {
+                    visited.add(neighbor);
+                    pending.push(neighbor);
+                }
+            }
+        }
+        components.push(component);
+    }
+    const spacing = 320;
+    const componentGap = 160;
+    const targetRowWidth = Math.max(1000, Math.sqrt(nodes.length) * 500);
+    const positions = new Map();
+    let nextX = 0;
+    let rowY = 0;
+    let rowHeight = 0;
+    for (const component of components) {
+        const files = component.filter((node) => "members" in node);
+        const violations = component.filter((node) => !("members" in node) && node.status === "violation");
+        const callers = component.filter((node) => !("members" in node) && node.status !== "violation");
+        const byId = (a, b) => a.id.localeCompare(b.id);
+        violations.sort(byId);
+        const violationIndex = new Map(violations.map((node, index) => [node.id, index]));
+        const neighborIndexes = new Map(callers.map((node) => {
+            let first = Number.POSITIVE_INFINITY;
+            for (const id of neighbors.get(node.id) || []) {
+                first = Math.min(first, violationIndex.get(id) ?? Number.POSITIVE_INFINITY);
+            }
+            return [node.id, first];
+        }));
+        callers.sort((a, b) => neighborIndexes.get(a.id) - neighborIndexes.get(b.id) || byId(a, b));
+        const width = Math.max(files.length, callers.length, violations.length, 1) * spacing;
+        if (nextX > 0 && nextX + width > targetRowWidth) {
+            nextX = 0;
+            rowY += rowHeight;
+            rowHeight = 0;
+        }
+        const centeredX = (index, count) => nextX + (width - count * spacing) / 2 + index * spacing;
+        const memberX = new Map();
+        callers.forEach((node, index) => memberX.set(node.id, centeredX(index, callers.length)));
+        violations.forEach((node, index) => memberX.set(node.id, centeredX(index, violations.length)));
+        const fileCenter = (file) => {
+            const xs = file.members.flatMap((member) => memberX.has(member.id) ? [memberX.get(member.id)] : []);
+            return xs.reduce((sum, x) => sum + x, 0) / xs.length;
+        };
+        files.sort((a, b) => fileCenter(a) - fileCenter(b) || byId(a, b));
+        const estimatedHeight = (node) => {
+            const text = "members" in node ? node.label : getNodeLabel(node);
+            return 50 + Math.ceil(text.length / 16) * 18;
+        };
+        const maxHeight = (items, minimum) => items.reduce((height, item) => Math.max(height, estimatedHeight(item)), minimum);
+        const fileHeight = maxHeight(files, 80);
+        const callerHeight = maxHeight(callers, 0);
+        const violationHeight = maxHeight(violations, 0);
+        const callerY = rowY + fileHeight + 100;
+        const violationY = callerY + callerHeight + 120;
+        files.forEach((node, index) => positions.set(node.id, { x: centeredX(index, files.length), y: rowY }));
+        callers.forEach((node) => positions.set(node.id, { x: memberX.get(node.id), y: callerY }));
+        violations.forEach((node) => positions.set(node.id, { x: memberX.get(node.id), y: violationY }));
+        rowHeight = Math.max(rowHeight, violationY - rowY + violationHeight + 160);
+        nextX += width + componentGap;
+    }
+    return positions;
+}
 function getViolationView(rawNodes, rawEdges, totalViolations, totalUnverified, hiddenIsolatedNodes, includeFileAnchors = true) {
     const fileGroups = new Map();
     rawNodes.forEach((node) => {
@@ -173,28 +257,9 @@ function getViolationView(rawNodes, rawEdges, totalViolations, totalUnverified, 
         source: fileNodeByPath.get(getNodeFilePath(node))?.id || "",
         target: node.id,
     }));
-    const layoutEdges = [
-        ...rawEdges,
-        ...containmentLayoutEdges,
-    ].filter((edge) => edge.source && edge.target);
-    const initialPositions = new Map();
-    fileNodes.forEach((node, index) => {
-        const angle = index * Math.PI * (3 - Math.sqrt(5));
-        const radius = 240 * Math.sqrt(index + 1);
-        initialPositions.set(node.id, {
-            x: Math.cos(angle) * radius,
-            y: Math.sin(angle) * radius,
-        });
-        node.members.forEach((member, memberIndex) => {
-            const memberAngle = (2 * Math.PI * memberIndex) / node.members.length - Math.PI / 2;
-            const memberRadius = 160 + 35 * Math.sqrt(memberIndex);
-            initialPositions.set(member.id, {
-                x: Math.cos(angle) * radius + Math.cos(memberAngle) * memberRadius,
-                y: Math.sin(angle) * radius + Math.sin(memberAngle) * memberRadius,
-            });
-        });
-    });
-    const positions = calculateForceLayout(layoutNodes, layoutEdges, 280, 260, initialPositions);
+    const positions = includeFileAnchors
+        ? calculateViolationLayout(layoutNodes, [...rawEdges, ...containmentLayoutEdges])
+        : calculateForceLayout(layoutNodes, rawEdges, 280, 260);
     const nodes = layoutNodes.map((node) => {
         const isFileNode = "members" in node;
         const status = node.status;

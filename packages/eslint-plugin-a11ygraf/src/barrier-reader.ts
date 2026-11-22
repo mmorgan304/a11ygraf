@@ -26,6 +26,7 @@ import {
 interface PendingBoundaryReport {
   context: Rule.RuleContext;
   node: Rule.Node;
+  reportNode?: Rule.Node;
   ruleSpec: BarrierRule;
   tagName: string;
   matchedProps: string[];
@@ -84,11 +85,14 @@ export function createBarrierRule(
     function auditComponentDefinition(fnNode: ESTree.Function) {
       const parent = (fnNode as any).parent;
       let componentName: string | undefined;
+      let componentNameNode: Rule.Node | undefined;
 
       if (fnNode.type === "FunctionDeclaration" && fnNode.id?.name) {
         componentName = fnNode.id.name;
+        componentNameNode = fnNode.id as unknown as Rule.Node;
       } else if (parent && parent.type === "VariableDeclarator" && parent.id?.type === "Identifier") {
         componentName = parent.id.name;
+        componentNameNode = parent.id as Rule.Node;
       }
 
       if (!componentName) return;
@@ -151,6 +155,7 @@ export function createBarrierRule(
         reportQueue.reports.push({
           context,
           node: definitionNode,
+          reportNode: componentNameNode,
           ruleSpec,
           tagName: componentName,
           matchedProps,
@@ -219,6 +224,7 @@ export function createBarrierRule(
           reportQueue.reports.push({
             context,
             node: fnNode as unknown as Rule.Node,
+            reportNode: componentNameNode,
             ruleSpec,
             tagName: componentName,
             matchedProps: ["rest props (...props)"],
@@ -352,6 +358,7 @@ export function createBarrierRule(
                 : "unverified",
             line: node.loc?.start.line,
             column: node.loc?.start.column,
+            trace: evaluation.trace,
           });
 
           if (evaluation.status === "blocked") {
@@ -367,6 +374,7 @@ export function createBarrierRule(
       },
       "Program:exit"() {
         flushPendingReports(reportQueue);
+        pendingReportsBySourceCode.delete(sourceCode);
       },
     };
     },
@@ -441,7 +449,7 @@ function flushPendingReports(pending: PendingBoundaryReports): void {
     if (matchedProps.length === 0) continue;
 
     report.context.report({
-      node: report.node,
+      node: report.reportNode || report.node,
       message: formatRuleMessage(report.ruleSpec.message, {
         tagName: report.tagName,
         matchedProps: matchedProps.join(", "),

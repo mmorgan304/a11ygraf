@@ -18,6 +18,14 @@ export interface JSXOpeningElementNode extends ESTree.BaseNode {
     name?: {
         type: "JSXIdentifier" | string;
         name?: string;
+        object?: {
+            type: string;
+            name?: string;
+        };
+        property?: {
+            type: string;
+            name?: string;
+        };
     };
     attributes: JSXAttributeOrSpread[];
 }

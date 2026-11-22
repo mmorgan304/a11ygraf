@@ -98,6 +98,7 @@ export const GraphVisualizer = () => {
         };
     };
     const handleNodeDragStop = (_, node) => {
+        nodePositions.current.set(`${viewMode}:${node.id}`, node.position);
         const dragStart = clusterDragStart.current;
         clusterDragStart.current = null;
         if (!dragStart || dragStart.id !== node.id)
@@ -124,9 +125,9 @@ export const GraphVisualizer = () => {
         })
             .map((member) => member.id));
         memberIds.forEach((id) => {
-            const position = nodePositions.current.get(id);
+            const position = nodePositions.current.get(`all:${id}`);
             if (position) {
-                nodePositions.current.set(id, {
+                nodePositions.current.set(`all:${id}`, {
                     x: position.x + delta.x,
                     y: position.y + delta.y,
                 });
@@ -143,20 +144,11 @@ export const GraphVisualizer = () => {
             : member));
     };
     useEffect(() => {
-        setFlowNodes((currentNodes) => {
-            const currentPositions = new Map(currentNodes.map((node) => [node.id, node.position]));
-            return graphView.nodes.map((node) => ({
-                ...node,
-                position: nodePositions.current.get(node.id) ||
-                    currentPositions.get(node.id) ||
-                    node.position,
-            }));
-        });
-    }, [graphView.nodes, setFlowNodes]);
-    useEffect(() => {
-        flowNodes.forEach((node) => {
-            nodePositions.current.set(node.id, node.position);
-        });
-    }, [flowNodes]);
-    return (_jsxs("div", { className: "dashboard", children: [_jsx(GraphVisualizerToolbar, { nodeCount: graphView.nodes.length, edgeCount: graphView.edges.length, totalViolations: graphView.totalViolations, totalUnverified: graphView.totalUnverified, hiddenIsolatedNodes: graphView.hiddenIsolatedNodes, loadError: loadError, viewMode: viewMode, showIsolatedFiles: showIsolatedFiles, onChangeViewMode: setViewMode, onToggleIsolatedFiles: () => setShowIsolatedFiles((current) => !current), onFileUpload: handleFileUpload }), viewMode === "unverified" ? (_jsx(NeedsTestingList, { nodes: needsTesting })) : (_jsx("div", { className: "dashboard__graph", children: _jsxs(ReactFlow, { nodes: flowNodes, edges: graphView.edges, onNodesChange: onNodesChange, onNodeClick: handleNodeClick, onNodeDragStart: handleNodeDragStart, onNodeDragStop: handleNodeDragStop, fitView: true, fitViewOptions: { padding: 0.15 }, minZoom: 0.02, maxZoom: 2.5, children: [_jsx(Background, { color: "var(--graph-background)", gap: 16 }), _jsx(Controls, {}), _jsx(MiniMap, { zoomable: true, pannable: true })] }) }))] }));
+        setFlowNodes(graphView.nodes.map((node) => ({
+            ...node,
+            position: nodePositions.current.get(`${viewMode}:${node.id}`) ||
+                node.position,
+        })));
+    }, [graphView.nodes, setFlowNodes, viewMode]);
+    return (_jsxs("div", { className: "dashboard", children: [_jsx(GraphVisualizerToolbar, { nodeCount: graphView.nodes.length, edgeCount: graphView.edges.length, totalViolations: graphView.totalViolations, totalUnverified: graphView.totalUnverified, hiddenIsolatedNodes: graphView.hiddenIsolatedNodes, loadError: loadError, viewMode: viewMode, showIsolatedFiles: showIsolatedFiles, onChangeViewMode: setViewMode, onToggleIsolatedFiles: () => setShowIsolatedFiles((current) => !current), onFileUpload: handleFileUpload }), viewMode === "unverified" ? (_jsx(NeedsTestingList, { nodes: needsTesting, edges: graphData.edges, scanGeneratedAt: graphData.generatedAt })) : (_jsx("main", { className: "dashboard__graph", children: _jsxs(ReactFlow, { nodes: flowNodes, edges: graphView.edges, onNodesChange: onNodesChange, onNodeClick: handleNodeClick, onNodeDragStart: handleNodeDragStart, onNodeDragStop: handleNodeDragStop, fitView: true, fitViewOptions: { padding: 0.15 }, minZoom: 0.02, maxZoom: 2.5, children: [_jsx(Background, { color: "var(--graph-background)", gap: 16 }), _jsx(Controls, {}), _jsx(MiniMap, { zoomable: true, pannable: true })] }) }))] }));
 };

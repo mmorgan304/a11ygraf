@@ -41,11 +41,14 @@ export function createBarrierRule(ruleSpecs) {
             function auditComponentDefinition(fnNode) {
                 const parent = fnNode.parent;
                 let componentName;
+                let componentNameNode;
                 if (fnNode.type === "FunctionDeclaration" && fnNode.id?.name) {
                     componentName = fnNode.id.name;
+                    componentNameNode = fnNode.id;
                 }
                 else if (parent && parent.type === "VariableDeclarator" && parent.id?.type === "Identifier") {
                     componentName = parent.id.name;
+                    componentNameNode = parent.id;
                 }
                 if (!componentName)
                     return;
@@ -92,6 +95,7 @@ export function createBarrierRule(ruleSpecs) {
                     reportQueue.reports.push({
                         context,
                         node: definitionNode,
+                        reportNode: componentNameNode,
                         ruleSpec,
                         tagName: componentName,
                         matchedProps,
@@ -145,6 +149,7 @@ export function createBarrierRule(ruleSpecs) {
                         reportQueue.reports.push({
                             context,
                             node: fnNode,
+                            reportNode: componentNameNode,
                             ruleSpec,
                             tagName: componentName,
                             matchedProps: ["rest props (...props)"],
@@ -250,6 +255,7 @@ export function createBarrierRule(ruleSpecs) {
                                     : "unverified",
                             line: node.loc?.start.line,
                             column: node.loc?.start.column,
+                            trace: evaluation.trace,
                         });
                         if (evaluation.status === "blocked") {
                             reportQueue.reports.push({
@@ -264,6 +270,7 @@ export function createBarrierRule(ruleSpecs) {
                 },
                 "Program:exit"() {
                     flushPendingReports(reportQueue);
+                    pendingReportsBySourceCode.delete(sourceCode);
                 },
             };
         },
@@ -316,7 +323,7 @@ function flushPendingReports(pending) {
         if (matchedProps.length === 0)
             continue;
         report.context.report({
-            node: report.node,
+            node: report.reportNode || report.node,
             message: formatRuleMessage(report.ruleSpec.message, {
                 tagName: report.tagName,
                 matchedProps: matchedProps.join(", "),

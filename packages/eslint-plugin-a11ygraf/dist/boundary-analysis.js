@@ -1,5 +1,5 @@
-import { clearImportedComponentCache, loadImportedComponent } from "./imported-component.js";
-import { getComponentPropBindings, getComponentReturnStatements, getFunctionNode, } from "./component-analysis-utils.js";
+import { clearImportedComponentCache, loadImportedComponent, resolveLocalComponent, resolveNamespaceComponent } from "./imported-component.js";
+import { addLocalPropBindings, getComponentPropBindings, getComponentReturnStatements, getFunctionNode, walkASTNodes, } from "./component-analysis-utils.js";
 import { checkAccessibleNameWrapper, isNameBoundaryCheck, } from "./accessible-name-analysis.js";
 import { forwardsPropsInExpression } from "./prop-forwarding-analysis.js";
 import { getCurrentScope } from "./jsx-props.js";
@@ -29,8 +29,8 @@ export function evaluateBoundaryPassthrough(context, node, tagName, matchedProps
         if (importSource && typeof importSource === "string") {
             const importedName = defNode.type === "ImportSpecifier" && defNode.imported?.name
                 ? defNode.imported.name
-                : tagName;
-            return resolveAndEvaluateImportedComponent(currentFilePath, importSource, importedName, matchedProps, evaluation);
+                : "default";
+            return resolveAndEvaluateImportedComponent(currentFilePath, importSource, importedName, matchedProps, evaluation, matchedProps.length === 1 ? getKnownCallSiteValue(node, matchedProps[0]) : undefined);
         }
         return {
             status: "unverified",
@@ -38,15 +38,19 @@ export function evaluateBoundaryPassthrough(context, node, tagName, matchedProps
             reason: "import source could not be read from the component import",
         };
     }
+    const steps = [];
     return {
-        ...checkComponentPassthrough(defNode, matchedProps, evaluation),
+        ...checkComponentPassthrough(defNode, matchedProps, evaluation, { filePath: currentFilePath, program: context.sourceCode.ast, visited: new Set(), steps,
+            knownValue: matchedProps.length === 1 ? getKnownCallSiteValue(node, matchedProps[0]) : undefined,
+            budget: { remaining: 128 }, depth: 0 }),
         definitionFilePath: currentFilePath,
+        trace: steps.length ? [...new Set(steps)] : undefined,
     };
 }
 /** Loads an imported component and evaluates it using the same forwarding rules as local code. */
 export function resolveAndEvaluateImportedComponent(currentFilePath, importSource, exportedName, matchedProps, evaluation = {
     boundaryCheck: "restSpreadOrForwardRef",
-}) {
+}, knownValue) {
     const imported = loadImportedComponent(currentFilePath, importSource, exportedName);
     if ("reason" in imported) {
         return {
@@ -55,16 +59,21 @@ export function resolveAndEvaluateImportedComponent(currentFilePath, importSourc
             reason: imported.reason,
         };
     }
+    const steps = [];
     return {
-        ...checkComponentPassthrough(imported.node, matchedProps, evaluation),
+        ...checkComponentPassthrough(imported.node, matchedProps, evaluation, {
+            filePath: imported.filePath, program: imported.program, visited: new Set(), steps, knownValue,
+            budget: { remaining: 128 }, depth: 0,
+        }),
         definitionFilePath: imported.filePath,
+        trace: steps.length ? [...new Set(steps)] : undefined,
     };
 }
 export { clearImportedComponentCache };
 /** Determines whether every inspected render path forwards the requested props. */
 export function checkComponentPassthrough(defNode, matchedProps, evaluation = {
     boundaryCheck: "restSpreadOrForwardRef",
-}) {
+}, traceContext) {
     const fnNode = getFunctionNode(defNode);
     if (!fnNode) {
         return {
@@ -75,6 +84,9 @@ export function checkComponentPassthrough(defNode, matchedProps, evaluation = {
     const boundaryCheck = evaluation?.boundaryCheck;
     if (isNameBoundaryCheck(boundaryCheck)) {
         return checkAccessibleNameWrapper(fnNode, matchedProps, boundaryCheck);
+    }
+    if (hasUnsupportedWrapper(defNode)) {
+        return { status: "unverified", reason: "component wrapper is not supported" };
     }
     if (!fnNode.params || fnNode.params.length === 0) {
         return { status: "blocked" };
@@ -93,6 +105,66 @@ export function checkComponentPassthrough(defNode, matchedProps, evaluation = {
             reason: "component parameter shape is not supported",
         };
     }
+    addLocalPropBindings(fnNode.body, bindings);
+    const followChild = traceContext
+        ? (target, prop, childProp) => {
+            const jsxName = target.name;
+            const namespace = jsxName?.type === "JSXMemberExpression" && jsxName.object?.type === "JSXIdentifier"
+                ? jsxName.object.name : undefined;
+            const member = jsxName?.type === "JSXMemberExpression" && jsxName.property?.type === "JSXIdentifier"
+                ? jsxName.property.name : undefined;
+            const name = jsxName?.type === "JSXIdentifier" ? jsxName.name
+                : namespace && member ? `${namespace}.${member}` : undefined;
+            if (traceContext.budget.remaining-- <= 0) {
+                traceContext.steps.push("Component tracing limit reached");
+                return "unverified";
+            }
+            if (!name || isShadowedInFunction(fnNode, namespace || name)) {
+                traceContext.steps.push(`Could not resolve child for ${prop}: dynamic or locally shadowed component`);
+                return "unverified";
+            }
+            const child = namespace && member
+                ? resolveNamespaceComponent(traceContext.program, traceContext.filePath, namespace, member)
+                : resolveLocalComponent(traceContext.program, traceContext.filePath, name);
+            if ("reason" in child) {
+                traceContext.steps.push(`${name} (${traceContext.filePath}): ${child.reason}`);
+                return "unverified";
+            }
+            if (hasUnsupportedWrapper(child.node)) {
+                traceContext.steps.push(`${name} (${child.filePath}): component wrapper is not supported`);
+                return "unverified";
+            }
+            const nativeProp = traceContext.nativeProp || prop;
+            const key = `${child.filePath}:${child.node.range?.[0] ?? child.name}:${childProp}:${nativeProp}`;
+            if (traceContext.visited.has(key) || traceContext.visited.size >= 16) {
+                traceContext.steps.push(`${name} (${child.filePath}): cyclic or excessive component chain`);
+                return "unverified";
+            }
+            const nextContext = {
+                filePath: child.filePath,
+                program: child.program,
+                visited: new Set(traceContext.visited).add(key),
+                steps: traceContext.steps,
+                nativeProp,
+                knownValue: traceContext.knownValue,
+                budget: traceContext.budget,
+                depth: traceContext.depth + 1,
+            };
+            const index = traceContext.steps.length;
+            traceContext.steps.push("");
+            const result = checkComponentPassthrough(child.node, [childProp], {
+                ...evaluation,
+                requiredTargetProps: undefined,
+            }, nextContext);
+            traceContext.steps[index] = `${name} (${child.filePath}): ${prop} -> ${childProp} (${result.status}${result.reason ? `: ${result.reason}` : ""})`;
+            return result.status;
+        }
+        : undefined;
+    const recordTarget = traceContext && traceContext.depth > 0
+        ? (target, prop) => {
+            traceContext.steps.push(`Candidate target <${target.name?.name}> (${traceContext.filePath}): ${prop}`);
+        }
+        : undefined;
     const propsToCheck = evaluation?.requiredTargetProps?.filter((prop) => matchedProps.includes(prop)) || matchedProps;
     const returnStatements = getComponentReturnStatements(fnNode.body);
     if (returnStatements.length === 0) {
@@ -103,14 +175,177 @@ export function checkComponentPassthrough(defNode, matchedProps, evaluation = {
     }
     const returnResults = returnStatements.map((ret) => !ret.argument
         ? "forwarded"
-        : forwardsPropsInExpression(ret.argument, propsToCheck, bindings, boundaryCheck, evaluation?.targetRequirements));
-    if (returnResults.includes("blocked"))
+        : forwardsPropsInExpression(ret.argument, propsToCheck, bindings, boundaryCheck, evaluation?.targetRequirements, followChild, traceContext?.nativeProp, traceContext?.knownValue, recordTarget));
+    if (returnResults.includes("blocked")) {
+        const propResults = propsToCheck.map((prop) => {
+            const results = returnStatements.map((ret) => !ret.argument
+                ? "forwarded"
+                : forwardsPropsInExpression(ret.argument, [prop], bindings, boundaryCheck, evaluation?.targetRequirements, followChild, traceContext?.nativeProp, traceContext?.knownValue, recordTarget));
+            return { prop, results };
+        });
+        const blockedProps = propResults.filter(({ results }) => results.includes("blocked"));
+        if (propsToCheck.length > 0 && blockedProps.length === 0) {
+            return { status: "unverified", reason: "component trace could not be completed consistently" };
+        }
+        if (blockedProps.length > 0 && blockedProps.every(({ prop, results }) => (results.some((result) => result !== "blocked") ||
+            hasConditionalAlternative(returnStatements, prop, bindings, boundaryCheck, evaluation?.targetRequirements, followChild, traceContext?.nativeProp, traceContext?.knownValue)) &&
+            hasPropDependentBranch(fnNode.body, bindings, [prop]))) {
+            return {
+                status: "unverified",
+                reason: "a render branch depends on the supplied prop value",
+            };
+        }
         return { status: "blocked" };
+    }
     if (returnResults.includes("unverified")) {
         return {
             status: "unverified",
             reason: "returned JSX has no supported target to verify",
         };
     }
+    if (traceContext && traceContext.depth > 0 &&
+        returnStatements.some((ret) => !ret.argument || hasNullishReturn(ret.argument))) {
+        return { status: "unverified", reason: "child may render no target" };
+    }
     return { status: "forwarded" };
+}
+function getKnownCallSiteValue(opening, prop) {
+    let result;
+    for (const attribute of opening.attributes) {
+        if (attribute.type === "JSXSpreadAttribute") {
+            result = undefined;
+            continue;
+        }
+        if (attribute.name?.name !== prop)
+            continue;
+        const value = attribute.value;
+        if (!value) {
+            result = true;
+        }
+        else if (value.type === "Literal" &&
+            (typeof value.value === "string" || typeof value.value === "boolean" || typeof value.value === "number")) {
+            result = value.value;
+        }
+        else if (value.type === "JSXExpressionContainer") {
+            const expression = value.expression;
+            result = expression?.type === "Literal" &&
+                (typeof expression.value === "string" || typeof expression.value === "boolean" || typeof expression.value === "number")
+                ? expression.value : undefined;
+        }
+        else {
+            result = undefined;
+        }
+    }
+    return result;
+}
+function hasNullishReturn(expression) {
+    return (expression.type === "Literal" && expression.value === null) ||
+        (expression.type === "Identifier" && expression.name === "undefined") ||
+        (expression.type === "ConditionalExpression" &&
+            (hasNullishReturn(expression.consequent) || hasNullishReturn(expression.alternate)));
+}
+function hasConditionalAlternative(returns, prop, bindings, boundaryCheck, requirements, followChild, nativeProp, knownValue) {
+    return returns.some(({ argument }) => {
+        if (argument?.type !== "ConditionalExpression")
+            return false;
+        return [argument.consequent, argument.alternate].some((branch) => forwardsPropsInExpression(branch, [prop], bindings, boundaryCheck, requirements, followChild, nativeProp, knownValue) !== "blocked");
+    });
+}
+function isShadowedInFunction(fn, name) {
+    let shadowed = false;
+    const checkBinding = (binding) => {
+        walkASTNodes(binding, (node) => {
+            if (node.type === "Identifier" && node.name === name)
+                shadowed = true;
+        });
+    };
+    for (const param of fn.params)
+        checkBinding(param);
+    const checkDeclarations = (value) => {
+        if (!value || typeof value !== "object")
+            return;
+        if (Array.isArray(value)) {
+            value.forEach(checkDeclarations);
+            return;
+        }
+        const node = value;
+        if (node.type === "FunctionDeclaration") {
+            const id = node.id;
+            if (id?.name === name)
+                shadowed = true;
+            return;
+        }
+        if (node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression")
+            return;
+        if (node.type === "ClassDeclaration" || node.type === "CatchClause") {
+            const binding = (node.type === "ClassDeclaration" ? node.id : node.param);
+            if (binding)
+                checkBinding(binding);
+        }
+        for (const [key, child] of Object.entries(node)) {
+            if (!["parent", "loc", "range"].includes(key))
+                checkDeclarations(child);
+        }
+    };
+    checkDeclarations(fn.body);
+    walkASTNodes(fn.body, (node) => {
+        if (node.type === "VariableDeclarator") {
+            checkBinding(node.id);
+            return false;
+        }
+    });
+    return shadowed;
+}
+function hasUnsupportedWrapper(node) {
+    if (node.type !== "VariableDeclarator" || node.init?.type !== "CallExpression")
+        return false;
+    const callee = node.init.callee;
+    return !(callee.type === "Identifier" && ["memo", "forwardRef"].includes(callee.name)) &&
+        !(callee.type === "MemberExpression" && !callee.computed &&
+            callee.object.type === "Identifier" && callee.object.name === "React" &&
+            callee.property.type === "Identifier" && ["memo", "forwardRef"].includes(callee.property.name));
+}
+function hasPropDependentBranch(body, bindings, props) {
+    const names = new Set(props.flatMap((prop) => {
+        const local = bindings.explicitNames.get(prop);
+        return local ? [local] : [];
+    }));
+    const objects = new Set([bindings.propsObjectName, bindings.restName].filter((name) => Boolean(name)));
+    walkASTNodes(body, (node) => {
+        if (node.type !== "VariableDeclarator")
+            return;
+        const declaration = node;
+        if (declaration.id.type !== "ObjectPattern" ||
+            declaration.init?.type !== "Identifier" ||
+            !objects.has(declaration.init.name))
+            return;
+        const localBindings = getComponentPropBindings(declaration.id);
+        for (const prop of props) {
+            const local = localBindings?.explicitNames.get(prop);
+            if (local)
+                names.add(local);
+        }
+    });
+    let dependent = false;
+    walkASTNodes(body, (node) => {
+        if (node.type !== "IfStatement" && node.type !== "ConditionalExpression")
+            return;
+        const test = node.test;
+        walkASTNodes(test, (part) => {
+            if (part.type === "Identifier" && names.has(String(part.name))) {
+                dependent = true;
+            }
+            else if (part.type === "MemberExpression") {
+                const member = part;
+                if (member.object.type === "Identifier" &&
+                    (names.has(member.object.name) ||
+                        (objects.has(member.object.name) &&
+                            ((!member.computed && member.property.type === "Identifier" && props.includes(member.property.name)) ||
+                                (member.computed && member.property.type === "Literal" && typeof member.property.value === "string" && props.includes(member.property.value))))))
+                    dependent = true;
+                return false;
+            }
+        });
+    });
+    return dependent;
 }

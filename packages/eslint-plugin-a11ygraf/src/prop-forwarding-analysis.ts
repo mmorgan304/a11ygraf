@@ -4,6 +4,7 @@ import type { BarrierRule, TargetRequirements } from "./barrier-rule-config.js";
 import type { JSXAttributeNode, JSXOpeningElementNode } from "./jsx-props.js";
 import {
   getJSXOpeningElements,
+  walkASTNodes,
   type ComponentPropBindings,
 } from "./component-analysis-utils.js";
 
@@ -15,7 +16,11 @@ export function forwardsPropsInExpression(
   props: string[],
   bindings: ComponentPropBindings,
   boundaryCheck: NonNullable<BarrierRule["evaluation"]>["boundaryCheck"],
-  targetRequirements: TargetRequirements
+  targetRequirements: TargetRequirements,
+  followChild?: (target: JSXOpeningElementNode, prop: string, childProp: string) => ForwardingCheck,
+  nativeProp?: string,
+  knownValue?: string | number | boolean,
+  recordTarget?: (target: JSXOpeningElementNode, prop: string) => void
 ): ForwardingCheck {
   if (isNullishExpression(expression)) return "forwarded";
   if (expression.type === "ConditionalExpression") {
@@ -24,14 +29,22 @@ export function forwardsPropsInExpression(
       props,
       bindings,
       boundaryCheck,
-      targetRequirements
+      targetRequirements,
+      followChild,
+      nativeProp,
+      knownValue,
+      recordTarget
     );
     const alternate = forwardsPropsInExpression(
       expression.alternate,
       props,
       bindings,
       boundaryCheck,
-      targetRequirements
+      targetRequirements,
+      followChild,
+      nativeProp,
+      knownValue,
+      recordTarget
     );
     if (consequent === "blocked" || alternate === "blocked") return "blocked";
     if (consequent === "unverified" || alternate === "unverified") {
@@ -49,7 +62,7 @@ export function forwardsPropsInExpression(
           isIntrinsicElement(opening.name?.name)
         );
 
-  if (targets.length === 0) {
+  if (targets.length === 0 && (props.length === 0 || !followChild)) {
     return "unverified";
   }
 
@@ -76,14 +89,45 @@ export function forwardsPropsInExpression(
   const propResults = props.map((propName) => {
     const targetResults = targets
       .filter((target) =>
-        isSuitableTarget(target, propName, targetRequirements)
+        isSuitableTarget(target, nativeProp || propName, targetRequirements)
       )
-      .map((target) =>
-        getTargetPropForwardingStatus(target, propName, bindings)
-      );
-    if (targetResults.length === 0) return "blocked";
-    if (targetResults.includes("forwarded")) return "forwarded";
+      .map((target) => {
+        const status = getTargetPropForwardingStatus(target, nativeProp || propName, bindings, propName, knownValue);
+        if (status === "forwarded") recordTarget?.(target, nativeProp || propName);
+        return status;
+      });
+    const conditionalForwarding = hasConditionalForwarding(expression, propName, bindings);
+    if (targetResults.includes("forwarded")) return conditionalForwarding ? "unverified" : "forwarded";
     if (targetResults.includes("unverified")) return "unverified";
+    const childResults: ForwardingCheck[] = [];
+    for (const target of openings) {
+      if (isIntrinsicElement(target.name?.name)) continue;
+      const childProps = new Set([propName]);
+      for (const attribute of target.attributes) {
+        if (attribute.type === "JSXAttribute" && attribute.name?.name &&
+            getTargetPropForwardingStatus(
+              { ...target, attributes: [attribute] },
+              attribute.name.name,
+              bindings,
+              propName
+            ) === "forwarded") {
+          childProps.add(attribute.name.name);
+        }
+      }
+      for (const childProp of childProps) {
+        const status = getTargetPropForwardingStatus(target, childProp, bindings, propName);
+        if (status === "forwarded") {
+          childResults.push(followChild ? followChild(target, propName, childProp) : "unverified");
+        } else if (status === "unverified") {
+          childResults.push("unverified");
+        }
+      }
+    }
+    if (childResults.includes("forwarded")) return conditionalForwarding ? "unverified" : "forwarded";
+    if (childResults.includes("unverified")) return "unverified";
+    if (hasDynamicForwarding(expression, propName, bindings)) return "unverified";
+    if (childResults.includes("blocked")) return "blocked";
+    if (targets.length === 0) return "unverified";
     return "blocked";
   });
   if (propResults.includes("blocked")) return "blocked";
@@ -95,9 +139,11 @@ export function forwardsPropsInExpression(
 function getTargetPropForwardingStatus(
   target: JSXOpeningElementNode,
   propName: string,
-  bindings: ComponentPropBindings
+  bindings: ComponentPropBindings,
+  sourceProp = propName,
+  knownValue?: string | number | boolean
 ): ForwardingCheck {
-  const expectedLocalName = bindings.explicitNames.get(propName);
+  const expectedLocalName = bindings.explicitNames.get(sourceProp);
   let status: ForwardingCheck | undefined;
   for (const attribute of target.attributes) {
     if (attribute.type === "JSXSpreadAttribute") {
@@ -105,12 +151,21 @@ function getTargetPropForwardingStatus(
         attribute.argument.type === "Identifier" &&
         attribute.argument.name === bindings.propsObjectName
       ) {
-        status = "forwarded";
+        status = propName === sourceProp ? "forwarded" : "unverified";
       } else if (
         attribute.argument.type === "Identifier" &&
         attribute.argument.name === bindings.restName
       ) {
-        if (!bindings.excludedFromRest.has(propName)) status = "forwarded";
+        if (!bindings.excludedFromRest.has(propName)) {
+          status = propName === sourceProp ? "forwarded" : "unverified";
+        }
+      } else if (
+        attribute.argument.type === "Identifier" &&
+        bindings.derivedRests?.has(attribute.argument.name)
+      ) {
+        if (!bindings.derivedRests.get(attribute.argument.name)?.has(propName)) {
+          status = propName === sourceProp ? "forwarded" : "unverified";
+        }
       } else {
         status = "unverified";
       }
@@ -125,7 +180,9 @@ function getTargetPropForwardingStatus(
       valueContainer?.type !== "JSXExpressionContainer" ||
       !valueContainer.expression
     ) {
-      status = "blocked";
+      const literal = attribute.value as unknown as { type?: string; value?: unknown } | null | undefined;
+      const value = literal?.type === "Literal" ? literal.value : literal == null ? true : undefined;
+      status = matchesKnownValue(propName, knownValue, value) ? "forwarded" : "blocked";
       continue;
     }
     const value = valueContainer.expression;
@@ -141,7 +198,7 @@ function getTargetPropForwardingStatus(
       value.object.name === bindings.propsObjectName &&
       value.property.type === "Identifier"
     ) {
-      status = value.property.name === propName ? "forwarded" : "unverified";
+      status = value.property.name === sourceProp ? "forwarded" : "unverified";
       continue;
     }
     if (
@@ -152,12 +209,64 @@ function getTargetPropForwardingStatus(
       value.object.name === bindings.propsObjectName &&
       value.property.type === "Literal"
     ) {
-      status = value.property.value === propName ? "forwarded" : "unverified";
+      status = value.property.value === sourceProp ? "forwarded" : "unverified";
       continue;
     }
-    status = value.type === "Literal" ? "blocked" : "unverified";
+    status = value.type === "Literal"
+      ? matchesKnownValue(propName, knownValue, value.value) ? "forwarded" : "blocked"
+      : "unverified";
   }
   return status || "blocked";
+}
+
+function matchesKnownValue(prop: string, known: string | number | boolean | undefined, value: unknown): boolean {
+  if (known === undefined || (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean")) return false;
+  return prop.startsWith("aria-") ? String(known) === String(value) : known === value;
+}
+
+function hasConditionalForwarding(
+  expression: ESTree.Node,
+  prop: string,
+  bindings: ComponentPropBindings
+): boolean {
+  let conditional = false;
+  walkASTNodes(expression, (node) => {
+    if (node.type !== "ConditionalExpression" && node.type !== "LogicalExpression") return;
+    const branch = node as unknown as ESTree.Node;
+    conditional ||= getJSXOpeningElements(branch).some((opening) => {
+      if (getTargetPropForwardingStatus(opening, prop, bindings) === "forwarded") return true;
+      return opening.attributes.some((attribute) =>
+        attribute.type === "JSXAttribute" && attribute.name?.name &&
+        getTargetPropForwardingStatus({ ...opening, attributes: [attribute] }, attribute.name.name, bindings, prop) === "forwarded"
+      );
+    });
+    return false;
+  });
+  return conditional;
+}
+
+function hasDynamicForwarding(
+  expression: ESTree.Node,
+  prop: string,
+  bindings: ComponentPropBindings
+): boolean {
+  let possible = false;
+  walkASTNodes(expression, (node) => {
+    if (node.type !== "CallExpression") return;
+    const call = node as unknown as ESTree.CallExpression;
+    for (const argument of call.arguments) {
+      if (argument.type !== "ArrowFunctionExpression" && argument.type !== "FunctionExpression") continue;
+      possible ||= getJSXOpeningElements(argument.body).some((opening) =>
+        opening.attributes.some((attribute) => {
+          const targetProp = attribute.type === "JSXAttribute" ? attribute.name?.name : prop;
+          return targetProp && getTargetPropForwardingStatus(
+            { ...opening, attributes: [attribute] }, targetProp, bindings, prop
+          ) === "forwarded";
+        })
+      );
+    }
+  });
+  return possible;
 }
 
 function isIntrinsicElement(name: string | undefined): boolean {

@@ -128,6 +128,7 @@ export const GraphVisualizer: React.FC = () => {
   };
 
   const handleNodeDragStop = (_: MouseEvent | TouchEvent, node: Node) => {
+    nodePositions.current.set(`${viewMode}:${node.id}`, node.position);
     const dragStart = clusterDragStart.current;
     clusterDragStart.current = null;
     if (!dragStart || dragStart.id !== node.id) return;
@@ -158,9 +159,9 @@ export const GraphVisualizer: React.FC = () => {
         .map((member) => member.id)
     );
     memberIds.forEach((id) => {
-      const position = nodePositions.current.get(id);
+      const position = nodePositions.current.get(`all:${id}`);
       if (position) {
-        nodePositions.current.set(id, {
+        nodePositions.current.set(`all:${id}`, {
           x: position.x + delta.x,
           y: position.y + delta.y,
         });
@@ -183,25 +184,15 @@ export const GraphVisualizer: React.FC = () => {
   };
 
   useEffect(() => {
-    setFlowNodes((currentNodes) => {
-      const currentPositions = new Map(
-        currentNodes.map((node) => [node.id, node.position])
-      );
-      return graphView.nodes.map((node) => ({
+    setFlowNodes(
+      graphView.nodes.map((node) => ({
         ...node,
         position:
-          nodePositions.current.get(node.id) ||
-          currentPositions.get(node.id) ||
+          nodePositions.current.get(`${viewMode}:${node.id}`) ||
           node.position,
-      }));
-    });
-  }, [graphView.nodes, setFlowNodes]);
-
-  useEffect(() => {
-    flowNodes.forEach((node) => {
-      nodePositions.current.set(node.id, node.position);
-    });
-  }, [flowNodes]);
+      }))
+    );
+  }, [graphView.nodes, setFlowNodes, viewMode]);
 
   return (
     <div className="dashboard">
@@ -222,9 +213,13 @@ export const GraphVisualizer: React.FC = () => {
       />
 
       {viewMode === "unverified" ? (
-        <NeedsTestingList nodes={needsTesting} />
+        <NeedsTestingList
+          nodes={needsTesting}
+          edges={graphData.edges}
+          scanGeneratedAt={graphData.generatedAt}
+        />
       ) : (
-        <div className="dashboard__graph">
+        <main className="dashboard__graph">
           <ReactFlow
             nodes={flowNodes}
             edges={graphView.edges}
@@ -241,7 +236,7 @@ export const GraphVisualizer: React.FC = () => {
             <Controls />
             <MiniMap zoomable pannable />
           </ReactFlow>
-        </div>
+        </main>
       )}
     </div>
   );

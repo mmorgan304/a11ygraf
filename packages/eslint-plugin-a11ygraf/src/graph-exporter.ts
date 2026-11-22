@@ -21,6 +21,7 @@ export interface GraphEdge {
   passthroughStatus: "forwarded" | "swallowed" | "unverified";
   line?: number;
   column?: number;
+  trace?: string[];
 }
 
 const graphStore = {

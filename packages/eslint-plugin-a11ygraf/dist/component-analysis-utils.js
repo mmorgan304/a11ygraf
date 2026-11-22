@@ -35,6 +35,37 @@ export function getComponentPropBindings(parameter) {
     }
     return { restName, explicitNames, excludedFromRest };
 }
+/** Adds direct destructuring aliases of the component's props object or rest binding. */
+export function addLocalPropBindings(body, bindings) {
+    if (body.type !== "BlockStatement")
+        return;
+    for (const statement of body.body) {
+        if (statement.type !== "VariableDeclaration")
+            continue;
+        for (const declaration of statement.declarations) {
+            if (declaration.id.type !== "ObjectPattern" ||
+                declaration.init?.type !== "Identifier" ||
+                (declaration.init.name !== bindings.propsObjectName &&
+                    declaration.init.name !== bindings.restName))
+                continue;
+            const derived = getComponentPropBindings(declaration.id);
+            if (!derived)
+                continue;
+            for (const [prop, local] of derived.explicitNames) {
+                if (declaration.init.name !== bindings.restName || !bindings.excludedFromRest.has(prop)) {
+                    bindings.explicitNames.set(prop, local);
+                }
+            }
+            if (derived.restName) {
+                bindings.derivedRests ??= new Map();
+                bindings.derivedRests.set(derived.restName, new Set([
+                    ...(declaration.init.name === bindings.restName ? bindings.excludedFromRest : []),
+                    ...derived.excludedFromRest,
+                ]));
+            }
+        }
+    }
+}
 export function walkASTNodes(root, visit) {
     if (!root || typeof root !== "object")
         return;

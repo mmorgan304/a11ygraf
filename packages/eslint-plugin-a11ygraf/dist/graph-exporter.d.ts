@@ -14,6 +14,7 @@ export interface GraphEdge {
     passthroughStatus: "forwarded" | "swallowed" | "unverified";
     line?: number;
     column?: number;
+    trace?: string[];
 }
 /** Counts recorded component nodes by violation and unverified status. */
 export declare function getGraphSummary(): {

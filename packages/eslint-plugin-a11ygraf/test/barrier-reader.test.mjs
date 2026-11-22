@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import * as parser from "@typescript-eslint/parser";
 import * as a11ygrafModule from "../dist/index.js";
@@ -224,6 +224,72 @@ test("does not accept an attribute forwarded only to another custom component", 
   );
 
   assert.equal(checkComponentPassthrough(component, ["id"]).status, "unverified");
+});
+
+test("keeps a prop forwarded to an opaque child inside a native wrapper unverified", () => {
+  const component = getFunction(
+    "function Menu({ ...props }) { return <div><Primitive.Content {...props} /></div>; }",
+    "Menu"
+  );
+  assert.equal(checkComponentPassthrough(component, ["aria-label"]).status, "unverified");
+
+  const dropped = getFunction(
+    "function Menu({ ...props }) { return <div><Primitive.Content /></div>; }",
+    "Menu"
+  );
+  assert.equal(checkComponentPassthrough(dropped, ["aria-label"]).status, "blocked");
+});
+
+test("keeps prop-dependent conditional targets unverified rather than claiming a drop", () => {
+  const component = getFunction(
+    `function Label({ children, ...props }) {
+      const { htmlFor, ...restProps } = props;
+      if (htmlFor) return <label htmlFor={htmlFor} {...restProps}>{children}</label>;
+      return <span {...restProps}>{children}</span>;
+    }`,
+    "Label"
+  );
+  const evaluation = {
+    boundaryCheck: "restSpreadOrForwardRef",
+    targetRequirements: { htmlFor: { elements: ["label"] } },
+  };
+  assert.equal(checkComponentPassthrough(component, ["htmlFor"], evaluation).status, "unverified");
+
+  const unconditionallyDropped = getFunction(
+    `function Label({ htmlFor }) {
+      if (htmlFor) return <span />;
+      return <div />;
+    }`,
+    "Label"
+  );
+  assert.equal(checkComponentPassthrough(unconditionallyDropped, ["htmlFor"], evaluation).status, "blocked");
+
+  const unrelatedCondition = getFunction(
+    `function Label({ htmlFor, disabled }) {
+      if (disabled) return <span />;
+      return <label htmlFor={htmlFor} />;
+    }`,
+    "Label"
+  );
+  assert.equal(checkComponentPassthrough(unrelatedCondition, ["htmlFor"], evaluation).status, "blocked");
+
+  const unrelatedMember = getFunction(
+    `function Label({ htmlFor, settings }) {
+      if (settings.htmlFor) return <span />;
+      return <label htmlFor={htmlFor} />;
+    }`,
+    "Label"
+  );
+  assert.equal(checkComponentPassthrough(unrelatedMember, ["htmlFor"], evaluation).status, "blocked");
+
+  const anotherDroppedProp = getFunction(
+    `function Label({ htmlFor, id }) {
+      if (htmlFor) return <label htmlFor={htmlFor} />;
+      return <span />;
+    }`,
+    "Label"
+  );
+  assert.equal(checkComponentPassthrough(anotherDroppedProp, ["htmlFor", "id"], evaluation).status, "blocked");
 });
 
 test("explicit binding requires an interactive target from rule configuration", () => {
@@ -520,6 +586,24 @@ test("does not claim an accessibility prop is dropped at an opaque widget bounda
   assert.equal(messages.length, 0, JSON.stringify(messages));
 });
 
+test("does not report uncertain conditional labels or wrapped opaque forwarding as violations", () => {
+  const messages = verifyPackagedRule(
+    `function Label({ children, ...props }) {
+      const { htmlFor, ...restProps } = props;
+      if (htmlFor) return <label htmlFor={htmlFor} {...restProps}>{children}</label>;
+      return <span {...restProps}>{children}</span>;
+    }
+    function Menu({ ...props }) {
+      return <div><Primitive.Content {...props} /></div>;
+    }
+    function App() {
+      return <><Label htmlFor="field">Name</Label><Menu aria-label="Options" /></>;
+    }`,
+    "missing-prop-passthrough"
+  );
+  assert.equal(messages.length, 0, JSON.stringify(messages));
+});
+
 test("tracks opaque definition-only boundaries as needing runtime testing", () => {
   const before = getGraphSummary().unverified;
   const messages = verifyPackagedRule(
@@ -809,6 +893,149 @@ test("classifies an unresolved import as unverified", async () => {
   assert.match(result.reason, /could not be resolved/);
 });
 
+test("follows renamed props through aliased imports and re-exports to the required native target", async () => {
+  await mkdir(path.join(fixtureDirectory, "src"));
+  await writeFile(path.join(fixtureDirectory, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { baseUrl: ".", paths: { "@/*": ["src/*"] } },
+  }));
+  await writeFile(path.join(fixtureDirectory, "src", "leaf.tsx"),
+    `export function Label({ target }) { return <label htmlFor={target} />; }`);
+  await writeFile(path.join(fixtureDirectory, "src", "index.ts"),
+    `export { Label as Inner } from "./leaf";`);
+  await writeFile(path.join(fixtureDirectory, "wrapper.tsx"),
+    `import { Inner } from "@/index"; export function Wrapper({ htmlFor }) { return <div><Inner target={htmlFor} /></div>; }`);
+  const result = resolveAndEvaluateImportedComponent(
+    path.join(fixtureDirectory, "caller.tsx"), "./wrapper", "Wrapper", ["htmlFor"],
+    { boundaryCheck: "restSpreadOrForwardRef", targetRequirements: { htmlFor: { elements: ["label"] } } }
+  );
+  assert.equal(result.status, "forwarded");
+  assert.match(result.trace.join("\n"), /htmlFor -> target \(forwarded\)/);
+  assert.match(result.trace.join("\n"), /Candidate target <label>/);
+});
+
+test("reports a proven multi-hop drop and preserves native target requirements", async () => {
+  await writeFile(path.join(fixtureDirectory, "wrapper.tsx"), `
+    function Inner({ target }) { return <div htmlFor={target} />; }
+    export function Wrapper({ htmlFor }) { return <Inner target={htmlFor} />; }
+  `);
+  const result = resolveAndEvaluateImportedComponent(
+    path.join(fixtureDirectory, "caller.tsx"), "./wrapper", "Wrapper", ["htmlFor"],
+    { boundaryCheck: "restSpreadOrForwardRef", targetRequirements: { htmlFor: { elements: ["label"] } } }
+  );
+  assert.equal(result.status, "blocked");
+  assert.match(result.trace.join("\n"), /Inner .*blocked/);
+});
+
+test("follows a local namespace child without trusting an unknown wrapper", async () => {
+  await writeFile(path.join(fixtureDirectory, "primitive.tsx"),
+    `export function Item(props) { return <div {...props} />; }
+     export const Wrapped = decorate((props) => <div {...props} />);`);
+  const caller = path.join(fixtureDirectory, "caller.tsx");
+  await writeFile(path.join(fixtureDirectory, "wrapper.tsx"),
+    `import * as Primitive from "./primitive";
+     export function Wrapper(props) { return <Primitive.Item {...props} />; }
+     export function Uncertain(props) { return <Primitive.Wrapped {...props} />; }`);
+  const forwarded = resolveAndEvaluateImportedComponent(caller, "./wrapper", "Wrapper", ["id"]);
+  assert.equal(forwarded.status, "forwarded");
+  assert.match(forwarded.trace.join("\n"), /Primitive\.Item/);
+  const unknown = resolveAndEvaluateImportedComponent(caller, "./wrapper", "Uncertain", ["id"]);
+  assert.equal(unknown.status, "unverified");
+  assert.match(unknown.trace.join("\n"), /wrapper is not supported/);
+});
+
+test("follows anonymous default-exported components", async () => {
+  const caller = path.join(fixtureDirectory, "caller.tsx");
+  await writeFile(path.join(fixtureDirectory, "child.tsx"),
+    `export default function ({ id }) { return <div id={id} />; }`);
+  await writeFile(path.join(fixtureDirectory, "wrapper.tsx"),
+    `import Child from "./child"; export function Wrapper(props) { return <Child {...props} />; }`);
+  const result = resolveAndEvaluateImportedComponent(caller, "./wrapper", "Wrapper", ["id"]);
+  assert.equal(result.status, "forwarded");
+});
+
+test("keeps unresolved, cyclic, overwritten and shadowed child forwarding unverified", async () => {
+  const caller = path.join(fixtureDirectory, "caller.tsx");
+  const cases = [
+    `import { Child } from "external-library"; export function Wrapper(props) { return <Child {...props} />; }`,
+    `function Child(props) { return <Wrapper {...props} />; } export function Wrapper(props) { return <Child {...props} />; }`,
+    `function Child({ target }) { return <label htmlFor={target} />; } export function Wrapper(props) { return <Child target={props.htmlFor} {...props} />; }`,
+    `function Child(props) { return <div {...props} />; } export function Wrapper(props) { const Child = props.child; return <Child {...props} />; }`,
+    `function Child(props) { return <div {...props} />; } export function Wrapper(props) { function Child() { return <div />; } return <Child {...props} />; }`,
+  ];
+  for (const [index, source] of cases.entries()) {
+    const name = `uncertain${index}`;
+    await writeFile(path.join(fixtureDirectory, `${name}.tsx`), source);
+    const result = resolveAndEvaluateImportedComponent(caller, `./${name}`, "Wrapper", ["htmlFor"],
+      { boundaryCheck: "restSpreadOrForwardRef", targetRequirements: { htmlFor: { elements: ["label"] } } });
+    assert.equal(result.status, "unverified", `case ${index}: ${JSON.stringify(result)}`);
+  }
+});
+
+test("traces local destructuring while keeping prop-dependent branches unverified", async () => {
+  await writeFile(path.join(fixtureDirectory, "wrapper.tsx"), `
+    function Label({ ...props }) {
+      const { htmlFor, ...rest } = props;
+      if (htmlFor) return <label htmlFor={htmlFor} {...rest} />;
+      return <span {...rest} />;
+    }
+    export function Wrapper({ htmlFor }) { return <Label htmlFor={htmlFor} />; }
+  `);
+  const result = resolveAndEvaluateImportedComponent(
+    path.join(fixtureDirectory, "caller.tsx"), "./wrapper", "Wrapper", ["htmlFor"],
+    { boundaryCheck: "restSpreadOrForwardRef", targetRequirements: { htmlFor: { elements: ["label"] } } }
+  );
+  assert.equal(result.status, "unverified");
+  assert.match(result.trace.join("\n"), /render branch depends/);
+});
+
+test("follows local JSX bindings during ESLint analysis without resolving a shadowed child", () => {
+  const forwarded = verifyPackagedRule(`
+    function Child({ id }) { return <div id={id} />; }
+    function Wrapper({ id }) { return <Child id={id} />; }
+    const App = () => <Wrapper id="example" />;
+  `, "missing-prop-passthrough");
+  assert.equal(forwarded.length, 0);
+  const dropped = verifyPackagedRule(`
+    function Child({ id }) { return <div />; }
+    function Wrapper({ id }) { return <Child id={id} />; }
+    const App = () => <Wrapper id="example" />;
+  `, "missing-prop-passthrough");
+  assert.ok(dropped.some((message) => message.message.includes("Wrapper")));
+});
+
+test("does not report a matching static aria override as a lost value", () => {
+  const source = (value) => `
+    function Icon({ ...props }) { return <svg {...props} aria-hidden />; }
+    const App = () => <Icon aria-hidden=${value} />;
+  `;
+  assert.equal(verifyPackagedRule(source('"true"'), "missing-prop-passthrough").length, 0);
+  assert.ok(verifyPackagedRule(source('"false"'), "missing-prop-passthrough").length > 0);
+});
+
+test("does not claim conditional or null child rendering always forwards a prop", async () => {
+  const caller = path.join(fixtureDirectory, "caller.tsx");
+  const cases = [
+    `function Child({ id, show }) { return show ? <div id={id} /> : null; }
+     export function Wrapper(props) { return <section><Child {...props} /></section>; }`,
+    `function Child({ id, show }) { return <section>{show ? <div id={id} /> : <div />}</section>; }
+     export function Wrapper(props) { return <Child {...props} />; }`,
+    `function Child({ htmlFor }) { return htmlFor ? <label htmlFor={htmlFor} /> : <span />; }
+     export function Wrapper(props) { return <Child {...props} />; }`,
+    `function Child({ id, items }) { return <section>{items.map(() => <div id={id} />)}</section>; }
+     export function Wrapper(props) { return <Child {...props} />; }`,
+    `function Child({ id, show }) { if (!show) return; return <div id={id} />; }
+     export function Wrapper(props) { return <Child {...props} />; }`,
+  ];
+  for (const [index, source] of cases.entries()) {
+    const name = `branch${index}`;
+    await writeFile(path.join(fixtureDirectory, `${name}.tsx`), source);
+    const prop = index === 2 ? "htmlFor" : "id";
+    const result = resolveAndEvaluateImportedComponent(caller, `./${name}`, "Wrapper", [prop],
+      { boundaryCheck: "restSpreadOrForwardRef", targetRequirements: { htmlFor: { elements: ["label"] } } });
+    assert.equal(result.status, "unverified", `case ${index}: ${JSON.stringify(result)}`);
+  }
+});
+
 test("refreshes cached imported components when their source changes", async () => {
   const callerPath = path.join(fixtureDirectory, "caller.tsx");
   await writeFile(callerPath, "");
@@ -968,6 +1195,58 @@ test("legacy ESLint rule loads target workspace rules at lint time", async () =>
   assert.equal(messages.length, 1, JSON.stringify(messages));
   assert.equal(messages[0].ruleId, "a11ygraf/aria-passthrough");
   assert.equal(messages[0].message, "CustomInput swallowed data-state");
+});
+
+test("legacy ESLint rule reports dialog and control definitions on repeated lint passes", () => {
+  const source = `type CommandDialogProps = React.ComponentProps<typeof Dialog>;
+const CommandDialog = ({ children, ...props }: CommandDialogProps) =>
+  <Dialog {...props}><DialogContent>{children}</DialogContent></Dialog>;
+function SettingsToggle({ title }: { title: string }) {
+  return <><Switch /><span>{title}</span></>;
+}`;
+  const config = [{
+    files: ["**/*.tsx"],
+    languageOptions: { parser },
+    plugins: { a11ygraf: a11ygrafModule },
+    rules: { "a11ygraf/aria-passthrough": "error" },
+  }];
+  const linter = new Linter();
+  const options = { filename: path.join(fixtureDirectory, "components.tsx") };
+  const first = linter.verify(source, config, options);
+  const second = linter.verify(linter.getSourceCode(), config, options);
+
+  assert.equal(first.length, 2, JSON.stringify(first));
+  assert.deepEqual(second, first);
+  assert.match(first[0].message, /Dialog component 'CommandDialog'/);
+  assert.equal(first[0].ruleId, "a11ygraf/aria-passthrough");
+  assert.equal(first[0].line, 2);
+  assert.equal(first[0].column, 7);
+  assert.match(first[1].message, /Control component 'SettingsToggle'/);
+  assert.equal(first[1].line, 4);
+  assert.equal(first[1].column, 10);
+});
+
+test("individually configured rules deduplicate on repeated lint passes", () => {
+  const source = `type CommandDialogProps = React.ComponentProps<typeof Dialog>;
+const CommandDialog = ({ children, ...props }: CommandDialogProps) =>
+  <Dialog {...props}><DialogContent>{children}</DialogContent></Dialog>;`;
+  const plugin = createConfiguredPlugin(defaultRulesConfig);
+  const rules = Object.fromEntries(
+    defaultRulesConfig.rules.map((rule) => [`a11ygraf/${rule.id}`, "error"])
+  );
+  const config = [{
+    files: ["**/*.tsx"],
+    languageOptions: { parser },
+    plugins: { a11ygraf: plugin },
+    rules,
+  }];
+  const linter = new Linter();
+  const options = { filename: path.join(fixtureDirectory, "dialog.tsx") };
+  const first = linter.verify(source, config, options);
+  const second = linter.verify(linter.getSourceCode(), config, options);
+  assert.equal(first.length, 1, JSON.stringify(first));
+  assert.equal(first[0].ruleId, "a11ygraf/missing-dialog-name");
+  assert.deepEqual(second, first);
 });
 
 test("runtime rule configuration controls the definition-level audit", () => {

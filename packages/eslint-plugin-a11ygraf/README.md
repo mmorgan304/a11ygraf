@@ -32,12 +32,18 @@ The analyzer distinguishes three outcomes:
   boundary. Unverified results are shown separately and are not counted as
   confirmed violations.
 
-The analysis is static and intentionally conservative. It supports common
-function components, JSX, statically declared prop objects, and some local
-component imports. Dynamic spreads, unsupported component shapes, unresolved
-imports, and rendering patterns outside the analyzer's supported subset may
-remain unverified. A pass result is not a substitute for accessibility testing
-in a browser or assistive technology.
+The general and explicit prop-passthrough checks can follow individual props
+through local function components, including renamed attributes, supported
+spreads, namespace imports, re-exports, and TypeScript or JavaScript project
+path aliases. They check the original prop's target requirements at the native
+element. The specialized accessible-name checks use their existing separate
+analysis and do not yet follow these multi-hop traces.
+
+The analysis is static and intentionally conservative. Dynamic spreads,
+unsupported wrappers or component shapes, third-party components, unresolved
+imports, cycles, and ambiguous render branches can remain unverified. A pass
+result is not a substitute for accessibility testing in a browser or assistive
+technology.
 
 ## Requirements
 
@@ -154,8 +160,28 @@ Select **Needs testing** to see unverified component boundaries as a list with
 their source paths and reasons. Use the reason filter to narrow the list; entries
 with the same displayed reason are grouped even if different rules produced
 them. These entries are not confirmed violations.
+Use **Export displayed items as JSON** to download the current selection,
+including original reasons and recorded incoming call sites when available.
+Call-site line numbers are one-based; columns are zero-based. The report is
+input for planning runtime tests, not a set of generated Playwright tests.
+When available, expand a call site's **Prop trace** to see followed child
+components and where analysis stopped. Traces are also included in the exported
+call-site data.
 
 Dashboard styles are in `packages/visualizer-dashboard/src/styles.css`.
+
+To export the current graph's violations and items needing testing to a
+benchmark CSV, run this from the a11ygraf repository root:
+
+```sh
+node export-benchmark-csv.mjs <repository-name> <path-to-graph-data.json> [output.csv] [--append]
+```
+
+The export replaces the output file (default `benchmark-results.csv`). The
+ESLint, runtime test, confirmed barrier, and reviewer notes columns are left
+blank for manual assessment; "needs testing" is not a confirmed violation.
+Use `--append` to add another scan without replacing existing assessments; it
+requires the existing CSV header to match the current format.
 
 Alternatively, pass `--ui` to the scanner to ask it to open that URL after the
 scan:

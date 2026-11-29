@@ -21,6 +21,7 @@ export const GraphVisualizer: React.FC = () => {
   const [showIsolatedFiles, setShowIsolatedFiles] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([]);
+  const [flowNodesMode, setFlowNodesMode] = useState(viewMode);
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
   const [clusterOffsets, setClusterOffsets] = useState(
     new Map<string, Position>()
@@ -128,10 +129,12 @@ export const GraphVisualizer: React.FC = () => {
   };
 
   const handleNodeDragStop = (_: MouseEvent | TouchEvent, node: Node) => {
-    nodePositions.current.set(`${viewMode}:${node.id}`, node.position);
     const dragStart = clusterDragStart.current;
     clusterDragStart.current = null;
-    if (!dragStart || dragStart.id !== node.id) return;
+    if (!dragStart || dragStart.id !== node.id) {
+      nodePositions.current.set(`${viewMode}:${node.id}`, node.position);
+      return;
+    }
 
     const delta = {
       x: node.position.x - dragStart.position.x,
@@ -192,6 +195,7 @@ export const GraphVisualizer: React.FC = () => {
           node.position,
       }))
     );
+    setFlowNodesMode(viewMode);
   }, [graphView.nodes, setFlowNodes, viewMode]);
 
   return (
@@ -220,22 +224,24 @@ export const GraphVisualizer: React.FC = () => {
         />
       ) : (
         <main className="dashboard__graph">
-          <ReactFlow
-            nodes={flowNodes}
-            edges={graphView.edges}
-            onNodesChange={onNodesChange}
-            onNodeClick={handleNodeClick}
-            onNodeDragStart={handleNodeDragStart}
-            onNodeDragStop={handleNodeDragStop}
-            fitView
-            fitViewOptions={{ padding: 0.15 }}
-            minZoom={0.02}
-            maxZoom={2.5}
-          >
-            <Background color="var(--graph-background)" gap={16} />
-            <Controls />
-            <MiniMap zoomable pannable />
-          </ReactFlow>
+          {flowNodesMode === viewMode && (
+            <ReactFlow
+              nodes={flowNodes}
+              edges={graphView.edges}
+              onNodesChange={onNodesChange}
+              onNodeClick={handleNodeClick}
+              onNodeDragStart={handleNodeDragStart}
+              onNodeDragStop={handleNodeDragStop}
+              fitView
+              fitViewOptions={{ padding: 0.5, maxZoom: 0.8 }}
+              minZoom={0.02}
+              maxZoom={2.5}
+            >
+              <Background color="var(--graph-background)" gap={16} />
+              <Controls />
+              <MiniMap zoomable pannable />
+            </ReactFlow>
+          )}
         </main>
       )}
     </div>

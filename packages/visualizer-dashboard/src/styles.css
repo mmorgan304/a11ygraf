@@ -252,6 +252,17 @@
   width: 220px;
 }
 
+.react-flow__node.graph-cluster--unverified {
+  background: #fffbeb;
+  border-color: #800080;
+}
+
+.react-flow__node.graph-cluster--violation.graph-cluster--unverified {
+  background: #fef2f2;
+  border-color: #c01111;
+  box-shadow: inset 0 0 0 3px #800080;
+}
+
 .graph-edge .react-flow__edge-path {
   stroke-width: 2;
 }

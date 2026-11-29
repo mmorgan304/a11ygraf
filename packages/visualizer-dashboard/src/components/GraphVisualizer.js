@@ -11,6 +11,7 @@ export const GraphVisualizer = () => {
     const [showIsolatedFiles, setShowIsolatedFiles] = useState(false);
     const [loadError, setLoadError] = useState(null);
     const [flowNodes, setFlowNodes, onNodesChange] = useNodesState([]);
+    const [flowNodesMode, setFlowNodesMode] = useState(viewMode);
     const [expandedFiles, setExpandedFiles] = useState(new Set());
     const [clusterOffsets, setClusterOffsets] = useState(new Map());
     const nodePositions = useRef(new Map());
@@ -98,11 +99,12 @@ export const GraphVisualizer = () => {
         };
     };
     const handleNodeDragStop = (_, node) => {
-        nodePositions.current.set(`${viewMode}:${node.id}`, node.position);
         const dragStart = clusterDragStart.current;
         clusterDragStart.current = null;
-        if (!dragStart || dragStart.id !== node.id)
+        if (!dragStart || dragStart.id !== node.id) {
+            nodePositions.current.set(`${viewMode}:${node.id}`, node.position);
             return;
+        }
         const delta = {
             x: node.position.x - dragStart.position.x,
             y: node.position.y - dragStart.position.y,
@@ -149,6 +151,7 @@ export const GraphVisualizer = () => {
             position: nodePositions.current.get(`${viewMode}:${node.id}`) ||
                 node.position,
         })));
+        setFlowNodesMode(viewMode);
     }, [graphView.nodes, setFlowNodes, viewMode]);
-    return (_jsxs("div", { className: "dashboard", children: [_jsx(GraphVisualizerToolbar, { nodeCount: graphView.nodes.length, edgeCount: graphView.edges.length, totalViolations: graphView.totalViolations, totalUnverified: graphView.totalUnverified, hiddenIsolatedNodes: graphView.hiddenIsolatedNodes, loadError: loadError, viewMode: viewMode, showIsolatedFiles: showIsolatedFiles, onChangeViewMode: setViewMode, onToggleIsolatedFiles: () => setShowIsolatedFiles((current) => !current), onFileUpload: handleFileUpload }), viewMode === "unverified" ? (_jsx(NeedsTestingList, { nodes: needsTesting, edges: graphData.edges, scanGeneratedAt: graphData.generatedAt })) : (_jsx("main", { className: "dashboard__graph", children: _jsxs(ReactFlow, { nodes: flowNodes, edges: graphView.edges, onNodesChange: onNodesChange, onNodeClick: handleNodeClick, onNodeDragStart: handleNodeDragStart, onNodeDragStop: handleNodeDragStop, fitView: true, fitViewOptions: { padding: 0.15 }, minZoom: 0.02, maxZoom: 2.5, children: [_jsx(Background, { color: "var(--graph-background)", gap: 16 }), _jsx(Controls, {}), _jsx(MiniMap, { zoomable: true, pannable: true })] }) }))] }));
+    return (_jsxs("div", { className: "dashboard", children: [_jsx(GraphVisualizerToolbar, { nodeCount: graphView.nodes.length, edgeCount: graphView.edges.length, totalViolations: graphView.totalViolations, totalUnverified: graphView.totalUnverified, hiddenIsolatedNodes: graphView.hiddenIsolatedNodes, loadError: loadError, viewMode: viewMode, showIsolatedFiles: showIsolatedFiles, onChangeViewMode: setViewMode, onToggleIsolatedFiles: () => setShowIsolatedFiles((current) => !current), onFileUpload: handleFileUpload }), viewMode === "unverified" ? (_jsx(NeedsTestingList, { nodes: needsTesting, edges: graphData.edges, scanGeneratedAt: graphData.generatedAt })) : (_jsx("main", { className: "dashboard__graph", children: flowNodesMode === viewMode && (_jsxs(ReactFlow, { nodes: flowNodes, edges: graphView.edges, onNodesChange: onNodesChange, onNodeClick: handleNodeClick, onNodeDragStart: handleNodeDragStart, onNodeDragStop: handleNodeDragStop, fitView: true, fitViewOptions: { padding: 0.5, maxZoom: 0.8 }, minZoom: 0.02, maxZoom: 2.5, children: [_jsx(Background, { color: "var(--graph-background)", gap: 16 }), _jsx(Controls, {}), _jsx(MiniMap, { zoomable: true, pannable: true })] })) }))] }));
 };

@@ -290,6 +290,176 @@ function getViolationView(rawNodes, rawEdges, totalViolations, totalUnverified, 
         hiddenIsolatedNodes,
     };
 }
+function getClusterSize(cluster, expanded) {
+    if (!expanded)
+        return { width: 300, height: 110, memberPositions: [] };
+    const columns = Math.min(4, cluster.members.length);
+    const width = Math.max(300, columns * 300);
+    const memberPositions = [];
+    let rowY = 180;
+    for (let start = 0; start < cluster.members.length; start += columns) {
+        const row = cluster.members.slice(start, start + columns);
+        const rowHeight = row.reduce((height, member) => Math.max(height, 50 + Math.ceil(getNodeLabel(member).length / 16) * 18), 80);
+        row.forEach((_, index) => memberPositions.push({ x: (width - row.length * 300) / 2 + index * 300, y: rowY }));
+        rowY += rowHeight + 80;
+    }
+    return { width, height: rowY, memberPositions };
+}
+/** Places connected file clusters in top-down dependency layers, keeping cycles together. */
+function calculateClusterLayout(clusters, edges, expandedFiles) {
+    const byId = new Map(clusters.map((cluster) => [cluster.id, cluster]));
+    const outgoing = new Map(clusters.map((cluster) => [cluster.id, new Set()]));
+    const incoming = new Map(clusters.map((cluster) => [cluster.id, new Set()]));
+    for (const { source, target } of edges) {
+        if (!byId.has(source) || !byId.has(target) || source === target)
+            continue;
+        outgoing.get(source).add(target);
+        incoming.get(target).add(source);
+    }
+    const visited = new Set();
+    const finishOrder = [];
+    for (const cluster of clusters) {
+        if (visited.has(cluster.id))
+            continue;
+        visited.add(cluster.id);
+        const stack = [{ id: cluster.id, children: [...outgoing.get(cluster.id)], index: 0 }];
+        while (stack.length) {
+            const current = stack[stack.length - 1];
+            if (current.index === current.children.length) {
+                finishOrder.push(current.id);
+                stack.pop();
+                continue;
+            }
+            const next = current.children[current.index++];
+            if (visited.has(next))
+                continue;
+            visited.add(next);
+            stack.push({ id: next, children: [...outgoing.get(next)], index: 0 });
+        }
+    }
+    const componentFor = new Map();
+    const components = [];
+    for (const id of finishOrder.reverse()) {
+        if (componentFor.has(id))
+            continue;
+        const index = components.length;
+        const members = [];
+        const pending = [id];
+        componentFor.set(id, index);
+        while (pending.length) {
+            const current = pending.pop();
+            members.push(current);
+            for (const next of incoming.get(current)) {
+                if (componentFor.has(next))
+                    continue;
+                componentFor.set(next, index);
+                pending.push(next);
+            }
+        }
+        components.push(members);
+    }
+    const componentEdges = components.map(() => new Set());
+    const indegree = components.map(() => 0);
+    for (const { source, target } of edges) {
+        const from = componentFor.get(source);
+        const to = componentFor.get(target);
+        if (from === undefined || to === undefined || from === to || componentEdges[from].has(to))
+            continue;
+        componentEdges[from].add(to);
+        indegree[to]++;
+    }
+    const ranks = components.map(() => 0);
+    const ready = components.flatMap((_, index) => indegree[index] === 0 ? [index] : []);
+    for (let index = 0; index < ready.length; index++) {
+        const current = ready[index];
+        for (const next of componentEdges[current]) {
+            ranks[next] = Math.max(ranks[next], ranks[current] + 1);
+            if (--indegree[next] === 0)
+                ready.push(next);
+        }
+    }
+    const groups = [];
+    const grouped = new Set();
+    for (const cluster of clusters) {
+        if (grouped.has(cluster.id))
+            continue;
+        const group = [];
+        const pending = [cluster.id];
+        grouped.add(cluster.id);
+        while (pending.length) {
+            const id = pending.pop();
+            group.push(byId.get(id));
+            for (const next of [...outgoing.get(id), ...incoming.get(id)]) {
+                if (grouped.has(next))
+                    continue;
+                grouped.add(next);
+                pending.push(next);
+            }
+        }
+        groups.push(group);
+    }
+    const sizes = new Map(clusters.map((cluster) => [
+        cluster.id, getClusterSize(cluster, expandedFiles.has(cluster.filePath)),
+    ]));
+    const positions = new Map();
+    const rowLimit = Math.max(1200, Math.min(4800, Math.sqrt(clusters.length) * 420));
+    let nextX = 0;
+    let groupY = 0;
+    let groupRowHeight = 0;
+    for (const group of groups) {
+        const layers = new Map();
+        for (const cluster of group) {
+            const rank = ranks[componentFor.get(cluster.id)];
+            const layer = layers.get(rank) || [];
+            layer.push(cluster);
+            layers.set(rank, layer);
+        }
+        const rows = [];
+        for (const [, layer] of [...layers.entries()].sort(([a], [b]) => a - b)) {
+            layer.sort((a, b) => {
+                const aTarget = [...outgoing.get(a.id)].sort()[0] || a.id;
+                const bTarget = [...outgoing.get(b.id)].sort()[0] || b.id;
+                return aTarget.localeCompare(bTarget) || a.id.localeCompare(b.id);
+            });
+            let row = [];
+            let width = 0;
+            for (const cluster of layer) {
+                const clusterWidth = sizes.get(cluster.id).width;
+                if (row.length && width + clusterWidth > rowLimit) {
+                    rows.push(row);
+                    row = [];
+                    width = 0;
+                }
+                row.push(cluster);
+                width += clusterWidth;
+            }
+            if (row.length)
+                rows.push(row);
+        }
+        const rowWidth = (row) => row.reduce((width, cluster) => width + sizes.get(cluster.id).width, 0);
+        const groupWidth = rows.reduce((width, row) => Math.max(width, rowWidth(row)), 0);
+        if (nextX > 0 && nextX + groupWidth > rowLimit) {
+            nextX = 0;
+            groupY += groupRowHeight;
+            groupRowHeight = 0;
+        }
+        let localY = 0;
+        for (const row of rows) {
+            let localX = (groupWidth - rowWidth(row)) / 2;
+            let height = 0;
+            for (const cluster of row) {
+                const size = sizes.get(cluster.id);
+                positions.set(cluster.id, { x: nextX + localX, y: groupY + localY });
+                localX += size.width;
+                height = Math.max(height, size.height);
+            }
+            localY += height + 160;
+        }
+        groupRowHeight = Math.max(groupRowHeight, localY + 120);
+        nextX += groupWidth + 180;
+    }
+    return { positions, sizes };
+}
 function getClusterView(rawNodes, rawEdges, options, totalViolations, totalUnverified, hiddenIsolatedNodes) {
     const fileGroups = new Map();
     const fileForNodeId = new Map();
@@ -319,16 +489,21 @@ function getClusterView(rawNodes, rawEdges, options, totalViolations, totalUnver
                 target: clusterIdForFile(targetFile),
             }];
     });
-    const clusterPositions = calculateForceLayout(clusters, clusterEdges);
+    const { positions: clusterPositions, sizes: clusterSizes } = calculateClusterLayout(clusters, clusterEdges, options.expandedFiles);
     const visibleNodes = [];
     const renderedIdForNode = new Map();
     const containmentEdges = [];
     clusters.forEach((cluster) => {
         const baseCenter = clusterPositions.get(cluster.id) || { x: 0, y: 0 };
         const offset = options.clusterOffsets.get(cluster.filePath) || { x: 0, y: 0 };
-        const center = { x: baseCenter.x + offset.x, y: baseCenter.y + offset.y };
+        const size = clusterSizes.get(cluster.id);
+        const origin = { x: baseCenter.x + offset.x, y: baseCenter.y + offset.y };
+        const center = { x: origin.x + (size.width - 230) / 2, y: origin.y };
         const expanded = options.expandedFiles.has(cluster.filePath);
         const violations = cluster.members.filter((member) => member.status === "violation").length;
+        const needsTesting = cluster.members.filter((member) => member.status === "unverified").length;
+        const statusClasses = `${violations ? " graph-cluster--violation" : ""}${needsTesting ? " graph-cluster--unverified" : ""}`;
+        const summary = `${cluster.members.length} nodes · ${violations} violations\n${needsTesting} need testing`;
         if (!expanded) {
             visibleNodes.push({
                 id: cluster.id,
@@ -336,9 +511,9 @@ function getClusterView(rawNodes, rawEdges, options, totalViolations, totalUnver
                 position: center,
                 data: {
                     clusterKey: cluster.filePath,
-                    label: `${cluster.label}\n${cluster.members.length} nodes · ${violations} violations\nClick to expand`,
+                    label: `${cluster.label}\n${summary}\nClick to expand`,
                 },
-                className: `graph-cluster${violations ? " graph-cluster--violation" : ""}`,
+                className: `graph-cluster${statusClasses}`,
             });
             cluster.members.forEach((member) => renderedIdForNode.set(member.id, cluster.id));
             return;
@@ -349,16 +524,14 @@ function getClusterView(rawNodes, rawEdges, options, totalViolations, totalUnver
             position: center,
             data: {
                 clusterKey: cluster.filePath,
-                label: `${cluster.label}\n${cluster.members.length} nodes · ${violations} violations · click to collapse`,
+                label: `${cluster.label}\n${summary}\nClick to collapse`,
             },
-            className: "graph-cluster graph-cluster--expanded",
+            className: `graph-cluster graph-cluster--expanded${statusClasses}`,
         });
-        const radius = Math.max(280, 80 * Math.sqrt(cluster.members.length));
         cluster.members.forEach((member, index) => {
-            const angle = (2 * Math.PI * index) / cluster.members.length - Math.PI / 2;
             const position = {
-                x: center.x + Math.cos(angle) * radius,
-                y: center.y + Math.sin(angle) * radius,
+                x: origin.x + size.memberPositions[index].x,
+                y: origin.y + size.memberPositions[index].y,
             };
             renderedIdForNode.set(member.id, member.id);
             visibleNodes.push({
@@ -437,7 +610,9 @@ export function createGraphView(graphData, options) {
             connectedNodeIds.add(edge.source);
             connectedNodeIds.add(edge.target);
         });
-        const relevantNodes = rawNodes.filter((node) => connectedNodeIds.has(node.id) || node.status === "violation");
+        const relevantNodes = rawNodes.filter((node) => connectedNodeIds.has(node.id) ||
+            node.status === "violation" ||
+            node.status === "unverified");
         hiddenIsolatedNodes = rawNodes.length - relevantNodes.length;
         rawNodes = relevantNodes;
     }

@@ -168,6 +168,14 @@ When available, expand a call site's **Prop trace** to see followed child
 components and where analysis stopped. Traces are also included in the exported
 call-site data.
 
+In **All Nodes**, connected source files are arranged above the files they call
+where possible. Click a file to expand its component nodes; cyclic relationships
+are grouped in the same dependency layer, which may wrap across rows for large
+graphs. Isolated files can be shown or hidden.
+File nodes show counts for violations and components that need testing. Purple
+indicates that testing is needed; files with both statuses also retain the red
+violation indicator. Findings remain visible when isolated files are hidden.
+
 Dashboard styles are in `packages/visualizer-dashboard/src/styles.css`.
 
 To export the current graph's violations and items needing testing to a

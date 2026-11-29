@@ -1,4 +1,10 @@
-/** Checks whether component props flow through JSX expressions to suitable targets. */
+/**
+ * Analyzes JSX return expressions to determine whether component props reach
+ * suitable native elements. It recognizes direct bindings, props and rest
+ * spreads, nested component forwarding, target element or role requirements,
+ * and limited conditional and dynamic patterns. Results distinguish confirmed
+ * forwarding or blocking from cases that static analysis cannot verify.
+ */
 import type * as ESTree from "estree";
 import type { BarrierRule, TargetRequirements } from "./barrier-rule-config.js";
 import type { JSXAttributeNode, JSXOpeningElementNode } from "./jsx-props.js";
@@ -86,6 +92,7 @@ export function forwardsPropsInExpression(
     return "blocked";
   }
 
+  // Every requested prop must reach an acceptable target on the inspected render paths.
   const propResults = props.map((propName) => {
     const targetResults = targets
       .filter((target) =>
@@ -125,6 +132,7 @@ export function forwardsPropsInExpression(
     }
     if (childResults.includes("forwarded")) return conditionalForwarding ? "unverified" : "forwarded";
     if (childResults.includes("unverified")) return "unverified";
+    // Dynamic calls may render a forwarding target, but their behavior cannot be confirmed statically.
     if (hasDynamicForwarding(expression, propName, bindings)) return "unverified";
     if (childResults.includes("blocked")) return "blocked";
     if (targets.length === 0) return "unverified";
@@ -219,11 +227,14 @@ function getTargetPropForwardingStatus(
   return status || "blocked";
 }
 
+/** Compares a known caller value with a literal value on the rendered target. */
 function matchesKnownValue(prop: string, known: string | number | boolean | undefined, value: unknown): boolean {
   if (known === undefined || (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean")) return false;
+  // ARIA values are serialized as strings, while other props retain their primitive type.
   return prop.startsWith("aria-") ? String(known) === String(value) : known === value;
 }
 
+/** Detects forwarding in a conditional or logical branch that makes the overall result uncertain. */
 function hasConditionalForwarding(
   expression: ESTree.Node,
   prop: string,
@@ -245,6 +256,7 @@ function hasConditionalForwarding(
   return conditional;
 }
 
+/** Finds forwarding inside callback functions passed to dynamic calls. */
 function hasDynamicForwarding(
   expression: ESTree.Node,
   prop: string,
@@ -269,6 +281,7 @@ function hasDynamicForwarding(
   return possible;
 }
 
+/** Distinguishes lowercase intrinsic JSX tags from component identifiers. */
 function isIntrinsicElement(name: string | undefined): boolean {
   return Boolean(name && /^[a-z]/.test(name));
 }

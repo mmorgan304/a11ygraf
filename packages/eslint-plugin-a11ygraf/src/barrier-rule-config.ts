@@ -1,4 +1,9 @@
-// Runtime rule configuration types and validation.
+/**
+ * Defines the runtime types and validation for a11ygraf barrier-rule configs.
+ * It loads the nearest workspace rules file (or uses packaged rules), caches
+ * validated results, and rejects malformed or unsupported settings before the
+ * analyzer consumes them.
+ */
 
 // --- Rule Specification Interface ---
 export interface BarrierRule {
@@ -48,6 +53,7 @@ const workspaceRulesCache = new Map<
   { modifiedAt: number; size: number; rules: BarrierRule[] }
 >();
 
+/** Loads the nearest workspace rules file, caching valid rules and falling back when absent. */
 export function loadWorkspaceRules(
   filename: string,
   fallbackRules: BarrierRule[]
@@ -91,6 +97,7 @@ export function loadWorkspaceRules(
   return fallbackRules;
 }
 
+/** Validates a rules document and supplies the default boundary check when omitted. */
 export function validateRulesConfig(input: unknown): BarrierRulesConfig {
   if (!input || typeof input !== "object" || !("rules" in input)) {
     throw new Error('rules configuration must be an object with a "rules" array');
@@ -139,6 +146,7 @@ export function validateRulesConfig(input: unknown): BarrierRulesConfig {
     ) {
       throw new Error(`${prefix}.match.excludeAttributes must be strings`);
     }
+    // Compile here so an invalid pattern fails during config loading, not scanning.
     try {
       new RegExp(rule.match.componentPattern);
     } catch (error) {
@@ -151,6 +159,7 @@ export function validateRulesConfig(input: unknown): BarrierRulesConfig {
     if (typeof rule.message !== "string" || !rule.message) {
       throw new Error(`${prefix}.message must be a non-empty string`);
     }
+    // Evaluation options control analyzer behavior, so accept only supported values and shapes.
     if (rule.evaluation) {
       const {
         boundaryCheck,
@@ -213,6 +222,7 @@ export function validateRulesConfig(input: unknown): BarrierRulesConfig {
         }
       }
     }
+    // Give downstream rule creation a consistent boundary check when none was configured.
     return {
       ...rule,
       evaluation: {
@@ -223,6 +233,7 @@ export function validateRulesConfig(input: unknown): BarrierRulesConfig {
     } as BarrierRule;
   });
 
+  // Preserve other config fields while replacing the input rules with validated copies.
   return {
     ...input,
     rules,

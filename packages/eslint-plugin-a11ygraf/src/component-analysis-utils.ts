@@ -1,4 +1,10 @@
-/** Provides shared AST traversal, component binding, and function-resolution helpers. */
+/**
+ * Provides shared ESTree utilities used to inspect components: safe AST walking,
+ * JSX element and literal-attribute lookup, return-statement collection, and
+ * component function and prop-binding resolution. Centralizing these operations
+ * keeps the boundary analyzers consistent when handling nested functions and
+ * destructured, rest, or locally aliased props.
+ */
 import type * as ESTree from "estree";
 import { getStaticPropertyName, type JSXAttributeNode, type JSXOpeningElementNode } from "./jsx-props.js";
 
@@ -80,6 +86,7 @@ export function addLocalPropBindings(
   }
 }
 
+/** Visits AST nodes while skipping nested functions and non-node metadata. */
 export function walkASTNodes(
   root: unknown,
   visit: (node: Record<string, unknown>) => boolean | void
@@ -117,6 +124,7 @@ export function walkASTNodes(
   }
 }
 
+/** Reads a JSX attribute when its value is a string literal, directly or in an expression. */
 export function getStaticJSXAttributeString(
   openingElement: JSXOpeningElementNode,
   name: string
@@ -145,6 +153,7 @@ export function getStaticJSXAttributeString(
   return undefined;
 }
 
+/** Collects JSX opening elements encountered in a node, stopping at each opening element. */
 export function getJSXOpeningElements(node: ESTree.Node): JSXOpeningElementNode[] {
   const openings: JSXOpeningElementNode[] = [];
   walkASTNodes(node, (current) => {
@@ -155,6 +164,7 @@ export function getJSXOpeningElements(node: ESTree.Node): JSXOpeningElementNode[
   return openings;
 }
 
+/** Gets explicit returns from a block body or wraps an expression-bodied function as a return. */
 export function getComponentReturnStatements(
   body: ESTree.Node
 ): ESTree.ReturnStatement[] {

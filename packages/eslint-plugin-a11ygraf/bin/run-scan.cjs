@@ -39,6 +39,7 @@ for (let index = 0; index < rawArgs.length; index += 1) {
 
 const DASHBOARD_URL = "http://localhost:5173";
 
+/** Opens the dashboard URL with the operating system's default browser. */
 function openBrowser(url) {
   const startCmd =
     process.platform === "win32"
@@ -54,6 +55,7 @@ function openBrowser(url) {
   });
 }
 
+/** Configures the plugin, scans the target project, reports findings, and exports its graph. */
 async function run() {
   const invocationDir = process.cwd();
   const absoluteTarget = path.resolve(targetDir);

@@ -1,3 +1,9 @@
+/**
+ * Defines shared JSX and ESLint-scope shapes and helpers for reading JSX props.
+ * It matches configured trigger attributes, resolves statically analyzable
+ * object spreads, and flags spreads whose contents cannot be determined so
+ * callers can treat uncertain props conservatively.
+ */
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 
@@ -49,6 +55,7 @@ export interface TriggeredProps {
   hasUnknownSpread: boolean;
 }
 
+/** Gets the ESLint scope containing a node using the available version-compatible API. */
 export function getCurrentScope(
   context: Rule.RuleContext,
   node: Rule.Node
@@ -61,6 +68,7 @@ export function getCurrentScope(
   ) as unknown as ESLintScope | null;
 }
 
+/** Collects matching direct and statically resolved spread props, excluding configured names. */
 export function getTriggeredProps(
   attributes: JSXAttributeOrSpread[],
   triggerAttributes: string[],
@@ -100,6 +108,7 @@ export function getTriggeredProps(
   return { matchedProps: [...names], hasUnknownSpread };
 }
 
+/** Matches an exact attribute name or a prefix pattern ending in an asterisk. */
 function matchesTrigger(name: string, patterns: string[]): boolean {
   return patterns.some((pattern) =>
     pattern.endsWith("*")
@@ -108,6 +117,7 @@ function matchesTrigger(name: string, patterns: string[]): boolean {
   );
 }
 
+/** Extracts property names from object literals and uniquely resolved object bindings. */
 function getStaticSpreadProperties(
   expression: ESTree.Node,
   scope: ESLintScope | null,
@@ -142,6 +152,7 @@ function getStaticSpreadProperties(
   const nextVisited = new Set(visited);
   nextVisited.add(expression.name);
   const definitions = variable.defs || [];
+  // Multiple definitions make it unclear which initializer supplies the spread value.
   if (definitions.length !== 1) return { names: new Set(), unknown: true };
   const definition = definitions[0].node as ESTree.Node & {
     init?: ESTree.Node | null;
@@ -152,6 +163,7 @@ function getStaticSpreadProperties(
   return { names: new Set(), unknown: true };
 }
 
+/** Finds a variable by walking from the current ESLint scope through its parents. */
 function findScopeVariable(
   scope: ESLintScope | null,
   name: string
@@ -167,6 +179,7 @@ function findScopeVariable(
   return undefined;
 }
 
+/** Returns the static name of an identifier or string-literal property key. */
 export function getStaticPropertyName(
   key: ESTree.Node
 ): string | undefined {

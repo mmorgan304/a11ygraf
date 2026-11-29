@@ -1,4 +1,10 @@
-/** Resolves component definitions and coordinates their boundary analyses. */
+/**
+ * Resolves component definitions from local scopes or imports and coordinates
+ * checks that configured props reach suitable rendered targets. It follows
+ * supported component chains, delegates specialized accessible-name checks,
+ * and returns forwarded, blocked, or unverified results with an optional trace.
+ * Tracing is bounded, and uncertain or unsupported paths remain unverified.
+ */
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import type { BarrierRule, TargetRequirements } from "./barrier-rule-config.js";
@@ -78,7 +84,6 @@ export function evaluateBoundaryPassthrough(
         defNode.type === "ImportSpecifier" && defNode.imported?.name
           ? defNode.imported.name
           : "default";
-
       return resolveAndEvaluateImportedComponent(
         currentFilePath,
         importSource,
@@ -206,6 +211,7 @@ export function checkComponentPassthrough(
           ? jsxName.property.name : undefined;
         const name = jsxName?.type === "JSXIdentifier" ? jsxName.name
           : namespace && member ? `${namespace}.${member}` : undefined;
+        // Bound total recursive work so unusually large component graphs remain unverified.
         if (traceContext.budget.remaining-- <= 0) {
           traceContext.steps.push("Component tracing limit reached");
           return "unverified";
@@ -226,6 +232,7 @@ export function checkComponentPassthrough(
           return "unverified";
         }
         const nativeProp = traceContext.nativeProp || prop;
+        // Include the prop mapping in the key so cycles stop without merging distinct traces.
         const key = `${child.filePath}:${child.node.range?.[0] ?? child.name}:${childProp}:${nativeProp}`;
         if (traceContext.visited.has(key) || traceContext.visited.size >= 16) {
           traceContext.steps.push(`${name} (${child.filePath}): cyclic or excessive component chain`);
@@ -285,6 +292,7 @@ export function checkComponentPassthrough(
         )
   );
   if (returnResults.includes("blocked")) {
+    // Recheck each prop separately to distinguish definite failures from value-dependent branches.
     const propResults = propsToCheck.map((prop) => {
       const results = returnStatements.map((ret) =>
         !ret.argument
@@ -335,10 +343,12 @@ export function checkComponentPassthrough(
   return { status: "forwarded" };
 }
 
+/** Reads a call-site prop value only when its final value can be determined statically. */
 function getKnownCallSiteValue(opening: JSXOpeningElementNode, prop: string): string | number | boolean | undefined {
   let result: string | number | boolean | undefined;
   for (const attribute of opening.attributes) {
     if (attribute.type === "JSXSpreadAttribute") {
+      // A spread could provide or override the prop, so its value is no longer known.
       result = undefined;
       continue;
     }
@@ -363,6 +373,7 @@ function getKnownCallSiteValue(opening: JSXOpeningElementNode, prop: string): st
   return result;
 }
 
+/** Detects whether an expression can return null or undefined, including conditional branches. */
 function hasNullishReturn(expression: ESTree.Node): boolean {
   return (expression.type === "Literal" && expression.value === null) ||
     (expression.type === "Identifier" && expression.name === "undefined") ||
@@ -370,6 +381,7 @@ function hasNullishReturn(expression: ESTree.Node): boolean {
       (hasNullishReturn(expression.consequent) || hasNullishReturn(expression.alternate)));
 }
 
+/** Checks whether either branch of a conditional may avoid blocking the supplied prop. */
 function hasConditionalAlternative(
   returns: ESTree.ReturnStatement[],
   prop: string,
@@ -388,6 +400,7 @@ function hasConditionalAlternative(
   });
 }
 
+/** Checks whether a component-local declaration shadows a child component name. */
 function isShadowedInFunction(fn: ESTree.Function, name: string): boolean {
   let shadowed = false;
   const checkBinding = (binding: ESTree.Node) => {
@@ -427,6 +440,7 @@ function isShadowedInFunction(fn: ESTree.Function, name: string): boolean {
   return shadowed;
 }
 
+/** Allows only the supported React memo and forwardRef call wrappers. */
 function hasUnsupportedWrapper(node: ESTree.Node): boolean {
   if (node.type !== "VariableDeclarator" || node.init?.type !== "CallExpression") return false;
   const callee = node.init.callee;
@@ -436,6 +450,7 @@ function hasUnsupportedWrapper(node: ESTree.Node): boolean {
       callee.property.type === "Identifier" && ["memo", "forwardRef"].includes(callee.property.name));
 }
 
+/** Determines whether render conditions depend on one of the supplied props or its local alias. */
 function hasPropDependentBranch(
   body: ESTree.Node,
   bindings: NonNullable<ReturnType<typeof getComponentPropBindings>>,

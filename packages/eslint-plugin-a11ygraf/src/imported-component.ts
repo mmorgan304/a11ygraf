@@ -1,4 +1,11 @@
-/** Resolves and caches local imported component ASTs for boundary analysis. */
+/**
+ * Resolves component definitions in project-local modules so boundary analysis
+ * can inspect their ASTs. It uses TypeScript module resolution for relative
+ * imports and path aliases, follows supported default, named, namespace, and
+ * re-export forms, and caches parsed files with bounded size and freshness
+ * checks. External packages and unsupported or unresolved exports are returned
+ * as unverified reasons rather than treated as confirmed component definitions.
+ */
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse } from "@typescript-eslint/parser";
@@ -27,6 +34,7 @@ export function loadImportedComponent(
   return resolveExport(currentFilePath, importSource, exportedName, new Set());
 }
 
+/** Follows an export through local modules and re-exports until its declaration is found. */
 function resolveExport(
   currentFilePath: string,
   importSource: string,
@@ -42,6 +50,7 @@ function resolveExport(
   }
 
   try {
+    // Track file/export pairs to stop cycles and cap excessively long re-export chains.
     const key = `${resolvedPath}::${exportedName}`;
     if (visited.has(key) || visited.size >= 32) {
       return { filePath: resolvedPath, reason: "cyclic or excessive re-export chain" };
@@ -51,6 +60,7 @@ function resolveExport(
     for (const statement of program.body) {
       if (statement.type === "ExportDefaultDeclaration" && exportedName === "default") {
         const declaration = statement.declaration;
+        // A default identifier refers to a local binding; inline functions are definitions themselves.
         if (declaration.type === "Identifier") {
           return resolveLocalComponent(program, resolvedPath, declaration.name, nextVisited);
         }
@@ -76,6 +86,7 @@ function resolveExport(
             ? specifier.local.name : String(specifier.local.value);
           if (exported !== exportedName) continue;
           if (statement.source && typeof statement.source.value === "string") {
+            // Re-export-from syntax continues lookup in the source module.
             return resolveExport(resolvedPath, statement.source.value, local, nextVisited);
           }
           return resolveLocalComponent(program, resolvedPath, local, nextVisited);
@@ -83,6 +94,7 @@ function resolveExport(
       }
       if (statement.type === "ExportAllDeclaration" && exportedName !== "default" &&
           typeof statement.source.value === "string") {
+        // Star exports forward named exports, but never a module's default export.
         const result = resolveExport(resolvedPath, statement.source.value, exportedName, nextVisited);
         if ("node" in result) return result;
       }
@@ -138,6 +150,7 @@ function getParsedFile(filePath: string): ParsedImportedFile {
   return cached;
 }
 
+/** Finds a named function or variable declaration in a top-level declaration. */
 function findDeclaration(declaration: ESTree.Node, name: string): ESTree.Node | null {
   if (declaration.type === "FunctionDeclaration" && declaration.id?.name === name) {
     return declaration;
@@ -179,6 +192,7 @@ export function resolveLocalComponent(
   return { filePath, reason: `component "${name}" could not be resolved` };
 }
 
+/** Resolves a component member accessed through an imported namespace. */
 export function resolveNamespaceComponent(
   program: ESTree.Program,
   filePath: string,

@@ -1,4 +1,10 @@
-/** Checks whether accessible-name props reach the appropriate native target inside a component. */
+/**
+ * Implements specialized boundary checks for accessible names, including button names,
+ * image alternatives, link and control labels, dialog names, and iframe titles. It
+ * identifies acceptable rendered targets and checks whether caller-supplied props,
+ * text, or associated labels provide the name. Results remain unverified when static
+ * analysis cannot establish a reliable answer.
+ */
 import type * as ESTree from "estree";
 import type { JSXAttributeNode, JSXOpeningElementNode } from "./jsx-props.js";
 import {
@@ -79,6 +85,7 @@ const nameBoundaryTargets: Record<NameBoundaryCheck, NameTargetRequirements> = {
   },
 };
 
+/** Returns whether a rule name selects one of the supported accessible-name checks. */
 export function isNameBoundaryCheck(
   boundaryCheck: string | undefined
 ): boundaryCheck is NameBoundaryCheck {
@@ -113,7 +120,7 @@ type NameBoundaryResult = {
   reason?: string;
 };
 
-/** Checks whether a custom component forwards a supplied name to its native target. */
+/** Inspects a component's returns to verify supplied naming props reach a supported target. */
 export function checkAccessibleNameWrapper(
   fnNode: ESTree.Function,
   matchedProps: string[],
@@ -178,6 +185,7 @@ export function checkAccessibleNameWrapper(
   };
 }
 
+/** Finds rendered elements that satisfy the configured native element, component, or role. */
 function getAccessibleNameTargets(
   node: ESTree.Node,
   requirements: NameTargetRequirements
@@ -199,6 +207,7 @@ function getAccessibleNameTargets(
   return targets;
 }
 
+/** Checks whether a target receives a supplied naming attribute or accessible text. */
 function hasAccessibleName(
   jsxElement: JSXElementNode,
   bindings: ComponentPropBindings | undefined,
@@ -273,6 +282,7 @@ function hasAccessibleName(
   return sawUnverified ? "unverified" : "missing";
 }
 
+/** Determines whether JSX children provide static text or reference a caller-supplied prop. */
 function checkTextChildren(
   children: JSXChildNode[],
   bindings: ComponentPropBindings | undefined,
@@ -322,6 +332,7 @@ function checkTextChildren(
   return sawUnverified ? "unverified" : "missing";
 }
 
+/** Resolves an expression that refers directly to a component's declared prop. */
 function getComponentPropName(
   expression: JSXExpressionNode,
   bindings: ComponentPropBindings
@@ -350,6 +361,7 @@ function getComponentPropName(
   return undefined;
 }
 
+/** Checks whether a supplied label prop is associated with a rendered form control. */
 function hasAssociatedControlLabel(
   root: ESTree.Node,
   control: JSXElementNode,
@@ -380,6 +392,7 @@ function hasAssociatedControlLabel(
   return associated;
 }
 
+/** Looks for a caller-supplied prop reference within a label's JSX expressions. */
 function hasSuppliedPropReference(
   node: unknown,
   bindings: ComponentPropBindings,
@@ -402,6 +415,7 @@ function hasSuppliedPropReference(
   return found;
 }
 
+/** Detects supplied prop references nested inside a JSX expression. */
 function expressionReferencesSuppliedProp(
   expression: JSXExpressionNode,
   bindings: ComponentPropBindings,
@@ -424,6 +438,7 @@ function expressionReferencesSuppliedProp(
   return found;
 }
 
+/** Tests whether an AST subtree contains a specific node. */
 function containsASTNode(root: unknown, target: unknown): boolean {
   let found = false;
   walkASTNodes(root, (current) => {
@@ -435,6 +450,7 @@ function containsASTNode(root: unknown, target: unknown): boolean {
   return found;
 }
 
+/** Reads an attribute as a literal string or a directly referenced identifier. */
 function getStaticOrIdentifierAttribute(
   openingElement: JSXOpeningElementNode,
   name: string

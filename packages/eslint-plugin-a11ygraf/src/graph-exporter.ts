@@ -1,5 +1,11 @@
-/** Collects component-boundary results in memory and exports them for the graph visualizer. */
-// eslint-rules/graph-exporter.ts
+/**
+ * Collects the component-boundary findings produced during a scan in an
+ * in-memory graph. Nodes represent callers, components, and native elements;
+ * edges capture prop-passing relationships, statuses, source locations, and
+ * available traces. The module summarizes and exports this data as JSON for the
+ * visualizer, using its default data path unless a custom path is supplied.
+ */
+
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";

@@ -1,3 +1,9 @@
+/**
+ * Public entry point for the a11ygraf ESLint plugin. It exposes the built-in
+ * rules for legacy and flat ESLint configuration, a recommended flat-config
+ * preset, and helpers for creating plugins from custom rules and exporting
+ * analysis graph data.
+ */
 import barrierRule, {
   clearImportedComponentCache,
   createBarrierRule,
@@ -6,8 +12,10 @@ import barrierRule, {
 import rulesConfig from "./a11y-barrier-rules.json" with { type: "json" };
 import { exportGraph, getGraphSummary } from "./graph-exporter.js";
 
+/** Validated built-in rules shipped with the plugin. */
 export const defaultRulesConfig = validateRulesConfig(rulesConfig);
 
+/** Creates a plugin with one rule per configured rule ID and an aggregate legacy rule. */
 export function createConfiguredPlugin(input: unknown) {
   const config = validateRulesConfig(input);
   const configuredRules = Object.fromEntries(
@@ -30,12 +38,12 @@ export function createConfiguredPlugin(input: unknown) {
   };
 }
 
-// 1. Top-level named export required for ESLint v8 (.eslintrc.json)
+// Legacy eslintrc entry point: ESLint v8 reads rules from the named export.
 export const rules = {
   "aria-passthrough": barrierRule,
 };
 
-// 2. Plugin object for ESM / Flat Config
+/** Plugin object for ESLint's ESM and flat-config APIs. */
 export const plugin = {
   meta: {
     name: "eslint-plugin-a11ygraf",
@@ -45,7 +53,7 @@ export const plugin = {
   configs: {},
 };
 
-// 3. Standard Flat Config Helper
+/** Flat-config preset that registers the plugin and enables its aggregate rule as an error. */
 export const configs = {
   recommended: {
     plugins: {
@@ -57,6 +65,7 @@ export const configs = {
   },
 };
 
+/** Public helpers for cache management, graph export, and rule-config validation. */
 export {
   clearImportedComponentCache,
   exportGraph,

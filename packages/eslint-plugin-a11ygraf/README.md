@@ -110,6 +110,49 @@ This is a local-path dependency, so collaborators need the a11ygraf checkout
 at the same relative path. For a shared installation, publish the package to a
 registry and install it by package name.
 
+### Configure ESLint
+
+The plugin supports ESLint's flat config format. If ESLint and the TypeScript
+parser are not already installed in the target project, add them as development
+dependencies:
+
+```sh
+npm install --save-dev eslint @typescript-eslint/parser
+```
+
+Create `eslint.config.js` in the target repository root. This example applies
+the plugin's recommended configuration to TypeScript and TSX files:
+
+```js
+import tsParser from "@typescript-eslint/parser";
+import { configs } from "eslint-plugin-a11ygraf";
+
+export default [
+  {
+    files: ["**/*.{ts,tsx}"],
+    languageOptions: {
+      parser: tsParser,
+    },
+    ...configs.recommended,
+  },
+];
+```
+
+The recommended config registers the plugin and enables
+`a11ygraf/aria-passthrough` as an error. To set it up explicitly instead, import
+the plugin and use `plugins: { a11ygraf }` with
+`rules: { "a11ygraf/aria-passthrough": "error" }` in the same config object.
+Then run ESLint from the target repository root, for example:
+
+```sh
+npx eslint .
+```
+
+The rule looks upward from each linted file for the nearest
+`a11y-barrier-rules.json`; if none is found, it uses the rules packaged with
+a11ygraf. The ESLint rule's configured severity controls its findings. Use the
+a11ygraf scanner when you want each JSON rule's individual severity applied.
+
 The installed package provides an `a11ygraf` executable. From the target
 repository root, use npm to run it:
 
@@ -198,10 +241,12 @@ scan:
 node packages/eslint-plugin-a11ygraf/bin/run-scan.cjs C:/path/to/project --ui
 ```
 
-`--ui` opens the dashboard; it does not start the dashboard server. A scan
-updates the repository's graph-data file by default, so keep or copy any graph
-data you want to preserve before running another scan. Supply `--graph-output`
-to write to a different path instead:
+`--ui` asks the operating system to open the dashboard in its default browser
+(Windows, macOS, or Linux with `xdg-open` available); it does not start the
+dashboard server. If the browser cannot be opened automatically, open the URL
+manually. A scan updates the repository's graph-data file by default, so keep
+or copy any graph data you want to preserve before running another scan. Supply
+`--graph-output` to write to a different path instead:
 
 ```sh
 node packages/eslint-plugin-a11ygraf/bin/run-scan.cjs C:/path/to/project \
@@ -302,16 +347,6 @@ attribute does not reach an `<input>` or a target with the `textbox` role:
 
 ## Using the ESLint plugin directly
 
-The package exports a conventional ESLint plugin and recommended configuration
-for projects that configure ESLint themselves. The scanner is the supported
-path for per-project runtime rules: it loads the target's JSON and constructs a
-configured plugin for that run. The standard `a11ygraf/aria-passthrough` rule
-also searches upward from each linted file for the nearest
-`a11y-barrier-rules.json`, so direct ESLint and VS Code ESLint use the target
-workspace's rules without a custom config factory. If no file is found, the
-packaged rules are used. The aggregate rule's severity is controlled by
-ESLint's `"a11ygraf/aria-passthrough"` setting; the CLI applies each JSON rule's
-individual severity when reporting.
 Graph data is no longer written as a process-exit side effect. Call
 `exportGraph(outputPath?)` after linting when using the plugin directly; the
 CLI does this automatically.

@@ -1,4 +1,9 @@
-/** Implements the ESLint visitors that audit accessibility prop boundaries and report failures. */
+/**
+ * Builds the ESLint rule that applies configured accessibility-barrier rules to
+ * component definitions and JSX call sites. It delegates boundary checks to the
+ * analysis modules, queues confirmed failures for ESLint diagnostics, and records
+ * pass, violation, or unverified component relationships for graph export.
+ */
 import type { Rule } from "eslint";
 import type * as ESTree from "estree";
 import * as path from "node:path";

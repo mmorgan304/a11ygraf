@@ -11,6 +11,7 @@ import barrierRule, {
 } from "./barrier-reader.js";
 import rulesConfig from "./a11y-barrier-rules.json" with { type: "json" };
 import { exportGraph, getGraphSummary } from "./graph-exporter.js";
+import { usageRule } from "./usage-reader.js";
 
 /** Validated built-in rules shipped with the plugin. */
 export const defaultRulesConfig = validateRulesConfig(rulesConfig);
@@ -70,6 +71,7 @@ export {
   clearImportedComponentCache,
   exportGraph,
   getGraphSummary,
+  usageRule,
   validateRulesConfig,
 };
 

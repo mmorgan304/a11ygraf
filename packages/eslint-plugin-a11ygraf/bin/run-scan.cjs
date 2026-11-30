@@ -116,8 +116,11 @@ async function run() {
             ecmaFeatures: { jsx: true },
           },
         },
-        plugins: { a11ygraf: plugin },
-        rules: configuredRules,
+        plugins: {
+          a11ygraf: plugin,
+          "a11ygraf-usage": { rules: { collect: pluginModule.usageRule } },
+        },
+        rules: { ...configuredRules, "a11ygraf-usage/collect": "warn" },
       },
     ],
   });

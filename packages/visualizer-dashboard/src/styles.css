@@ -18,6 +18,30 @@
   min-height: 0;
 }
 
+.used-by {
+  position: absolute;
+  z-index: 5;
+  top: 16px;
+  right: 16px;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 16px;
+  background: white;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  font-family: sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.used-by--inline {
+  position: static;
+  width: auto;
+  max-height: none;
+  margin-top: 8px;
+}
+
 .toolbar {
   margin: 16px;
   padding: 12px 18px;

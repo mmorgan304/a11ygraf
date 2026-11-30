@@ -26,7 +26,8 @@ export function forwardsPropsInExpression(
   followChild?: (target: JSXOpeningElementNode, prop: string, childProp: string) => ForwardingCheck,
   nativeProp?: string,
   knownValue?: string | number | boolean,
-  recordTarget?: (target: JSXOpeningElementNode, prop: string) => void
+  recordTarget?: (target: JSXOpeningElementNode, prop: string) => void,
+  knownValues?: ReadonlyMap<string, string | number | boolean | undefined>
 ): ForwardingCheck {
   if (isNullishExpression(expression)) return "forwarded";
   if (expression.type === "ConditionalExpression") {
@@ -39,7 +40,8 @@ export function forwardsPropsInExpression(
       followChild,
       nativeProp,
       knownValue,
-      recordTarget
+      recordTarget,
+      knownValues
     );
     const alternate = forwardsPropsInExpression(
       expression.alternate,
@@ -50,7 +52,8 @@ export function forwardsPropsInExpression(
       followChild,
       nativeProp,
       knownValue,
-      recordTarget
+      recordTarget,
+      knownValues
     );
     if (consequent === "blocked" || alternate === "blocked") return "blocked";
     if (consequent === "unverified" || alternate === "unverified") {
@@ -99,7 +102,7 @@ export function forwardsPropsInExpression(
         isSuitableTarget(target, nativeProp || propName, targetRequirements)
       )
       .map((target) => {
-        const status = getTargetPropForwardingStatus(target, nativeProp || propName, bindings, propName, knownValue);
+        const status = getTargetPropForwardingStatus(target, nativeProp || propName, bindings, propName, knownValues?.get(propName) ?? knownValue);
         if (status === "forwarded") recordTarget?.(target, nativeProp || propName);
         return status;
       });

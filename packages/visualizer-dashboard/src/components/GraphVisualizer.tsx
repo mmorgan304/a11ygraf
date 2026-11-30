@@ -1,3 +1,8 @@
+/**
+ * Coordinates graph loading, dashboard views, selection, and node positions.
+ * Graph construction and layout are kept outside the component so view changes
+ * can reuse the same scan data without altering it.
+ */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
@@ -10,11 +15,13 @@ import type { Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { GraphVisualizerToolbar } from "./GraphVisualizerToolbar";
 import { NeedsTestingList } from "./NeedsTestingList";
+import { UsedBy } from "./UsedBy";
 import { createGraphView } from "./graphLayout";
 import type { GraphData } from "./graphLayout";
 
 type Position = Node["position"];
 
+/** Owns the dashboard state and connects the toolbar, graph, and detail views. */
 export const GraphVisualizer: React.FC = () => {
   const [graphData, setGraphData] = useState<GraphData>({ nodes: [], edges: [] });
   const [viewMode, setViewMode] = useState<"all" | "violations" | "unverified">("violations");
@@ -23,6 +30,7 @@ export const GraphVisualizer: React.FC = () => {
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([]);
   const [flowNodesMode, setFlowNodesMode] = useState(viewMode);
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [clusterOffsets, setClusterOffsets] = useState(
     new Map<string, Position>()
   );
@@ -33,6 +41,7 @@ export const GraphVisualizer: React.FC = () => {
     position: Position;
   } | null>(null);
 
+  // Load the most recently exported graph when the dashboard opens.
   useEffect(() => {
     fetch("/graph-data.json")
       .then((response) => {
@@ -45,6 +54,7 @@ export const GraphVisualizer: React.FC = () => {
       .catch((error: Error) => setLoadError(error.message));
   }, []);
 
+  /** Loads a user-selected graph and clears positions from the previous graph. */
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -71,7 +81,9 @@ export const GraphVisualizer: React.FC = () => {
         .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id)),
     [graphData]
   );
+  const selectedNode = graphData.nodes?.find((node) => node.id === selectedNodeId);
 
+  // The testing view is a list, so it only needs totals rather than a graph layout.
   const graphView = useMemo(
     () => {
       if (viewMode === "unverified") {
@@ -102,7 +114,12 @@ export const GraphVisualizer: React.FC = () => {
     ]
   );
 
+  /** Opens component usage details or toggles a file cluster in All Nodes. */
   const handleNodeClick = (_: React.MouseEvent, node: Node) => {
+    if ((graphData.nodes || []).some((item) => item.id === node.id && item.type === "component")) {
+      setSelectedNodeId(node.id);
+      return;
+    }
     const filePath = node.data.clusterKey;
     if (typeof filePath !== "string" || viewMode !== "all") return;
 
@@ -114,6 +131,7 @@ export const GraphVisualizer: React.FC = () => {
     });
   };
 
+  /** Remembers a file cluster's starting position so its movement can be applied to members. */
   const handleNodeDragStart = (_: MouseEvent | TouchEvent, node: Node) => {
     const filePath = node.data.clusterKey;
     if (typeof filePath !== "string" || viewMode !== "all") {
@@ -128,6 +146,7 @@ export const GraphVisualizer: React.FC = () => {
     };
   };
 
+  /** Persists an individual node position or moves a file cluster and its members together. */
   const handleNodeDragStop = (_: MouseEvent | TouchEvent, node: Node) => {
     const dragStart = clusterDragStart.current;
     clusterDragStart.current = null;
@@ -152,6 +171,7 @@ export const GraphVisualizer: React.FC = () => {
       return next;
     });
 
+    // Keep expanded members and their saved positions together when a file moves.
     const memberIds = new Set(
       (graphData.nodes || [])
         .filter((member) => {
@@ -186,6 +206,7 @@ export const GraphVisualizer: React.FC = () => {
     );
   };
 
+  // Restore user-dragged positions whenever the calculated view changes.
   useEffect(() => {
     setFlowNodes(
       graphView.nodes.map((node) => ({
@@ -220,10 +241,13 @@ export const GraphVisualizer: React.FC = () => {
         <NeedsTestingList
           nodes={needsTesting}
           edges={graphData.edges}
+          usages={graphData.usages}
+          packageRoots={graphData.packageRoots}
           scanGeneratedAt={graphData.generatedAt}
         />
       ) : (
         <main className="dashboard__graph">
+          {/* Wait until nodes for the current view have replaced the previous view's nodes. */}
           {flowNodesMode === viewMode && (
             <ReactFlow
               nodes={flowNodes}
@@ -241,6 +265,9 @@ export const GraphVisualizer: React.FC = () => {
               <Controls />
               <MiniMap zoomable pannable />
             </ReactFlow>
+          )}
+          {selectedNode && (
+            <UsedBy node={selectedNode} usages={graphData.usages} packageRoots={graphData.packageRoots} onClose={() => setSelectedNodeId(null)} />
           )}
         </main>
       )}

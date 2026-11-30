@@ -24,6 +24,29 @@ test("assigns graph styling classes for node and edge statuses", () => {
   assert.equal(view.edges.find((edge) => edge.id === "blocked").markerEnd.color, "var(--graph-edge-swallowed)");
 });
 
+test("explains caller nodes without treating neutral as an accessibility rating", () => {
+  const graph = {
+    nodes: [
+      { id: "app::Caller", label: "AppCard.tsx", filePath: "app", type: "page", status: "neutral" },
+      { id: "icon::Icon", label: "Icon", filePath: "icon", type: "component", status: "violation" },
+      { id: "other", label: "Other", filePath: "other", type: "component", status: "neutral" },
+    ],
+    edges: [{ id: "call", source: "app::Caller", target: "icon::Icon", passthroughStatus: "swallowed" }],
+  };
+  const options = { mode: "violations", showIsolatedFiles: true, expandedFiles: new Set(), clusterOffsets: new Map() };
+  for (const view of [
+    createGraphView(graph, options),
+    createGraphView(graph, { ...options, mode: "all", expandedFiles: new Set(["app", "icon", "other"]) }),
+  ]) {
+    assert.equal(view.nodes.find((node) => node.id === "app::Caller").data.label,
+      "AppCard.tsx\nCaller file");
+    assert.match(view.nodes.find((node) => node.id === "icon::Icon").data.label, /Status: VIOLATION/);
+  }
+  const all = createGraphView(graph, { ...options, mode: "all", expandedFiles: new Set(["other"]) });
+  assert.match(all.nodes.find((node) => node.id === "other").data.label, /Status: NOT RATED/);
+  assert.equal(graph.nodes[0].status, "neutral");
+});
+
 test("places callers and their files above the related violations", () => {
   const graph = {
     nodes: [

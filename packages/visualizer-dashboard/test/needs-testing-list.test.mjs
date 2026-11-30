@@ -116,3 +116,61 @@ test("shows and exports the trace for an unverified call site", () => {
   const report = createNeedsTestingReport([{ node, explanation: "Check it." }], "", [edge]);
   assert.deepEqual(report.items[0].callSites[0].trace, edge.trace);
 });
+
+test("shows direct usages for a component needing testing", () => {
+  const node = { id: "wrapper.tsx::Widget", label: "Widget", status: "unverified" };
+  const usages = [{ componentId: node.id, filePath: "page.tsx", line: 8, column: 2 }];
+  const html = renderToStaticMarkup(React.createElement(NeedsTestingList, { nodes: [node], usages }));
+  assert.match(html, /Used by/);
+  assert.match(html, /1 file, 1 direct JSX usage/);
+  assert.match(html, /page\.tsx.*8:3/);
+});
+
+test("keeps indexed traces and usages with their respective components", () => {
+  const nodes = [
+    { id: "one", label: "One", status: "unverified" },
+    { id: "two", label: "Two", status: "unverified" },
+    { id: "empty", label: "Empty", status: "unverified" },
+  ];
+  const edges = [
+    { id: "first", source: "first.tsx::Caller", target: "one", trace: ["First trace"] },
+    { id: "second", source: "second.tsx::Caller", target: "two", trace: ["Second trace"] },
+    { id: "untraced", source: "hidden.tsx::Caller", target: "one" },
+  ];
+  const usages = [
+    { componentId: "one", filePath: "one-page.tsx", line: 5, column: 0 },
+    { componentId: "two", filePath: "two-page.tsx", line: 9, column: 0 },
+  ];
+  const html = renderToStaticMarkup(React.createElement(NeedsTestingList, { nodes, edges, usages }));
+  const [, first, second, empty] = html.split('<li class="testing-list__item">');
+  assert.match(first, /one-page\.tsx.*5:1/);
+  assert.match(first, /Prop trace from first\.tsx.*First trace/);
+  assert.doesNotMatch(first, /two-page\.tsx|Second trace/);
+  assert.match(second, /two-page\.tsx.*9:1/);
+  assert.match(second, /Prop trace from second\.tsx.*Second trace/);
+  assert.doesNotMatch(second, /one-page\.tsx|First trace/);
+  assert.doesNotMatch(html, /hidden\.tsx/);
+  assert.match(empty, /No resolved usages found/);
+});
+
+test("shortens displayed paths and traces without changing exported data", () => {
+  const node = {
+    id: "C:\\repo\\ui\\src\\Widget.tsx::Widget",
+    filePath: "C:\\repo\\ui\\src\\Widget.tsx",
+    label: "Widget",
+    status: "unverified",
+  };
+  const edge = {
+    id: "trace", source: "C:\\repo\\app\\src\\Page.tsx::Caller", target: node.id,
+    trace: ["Child (C:\\repo\\ui\\src\\Child.tsx): uncertain"],
+  };
+  const html = renderToStaticMarkup(React.createElement(NeedsTestingList, {
+    nodes: [node], edges: [edge], packageRoots: ["C:\\repo\\ui", "C:\\repo\\app"],
+  }));
+  assert.match(html, />src\/Widget\.tsx<\/p>/);
+  assert.match(html, /Prop trace from src\/Page\.tsx/);
+  assert.match(html, /Child \(src\\Child\.tsx\): uncertain/);
+  const report = createNeedsTestingReport([{ node, explanation: "Check it." }], "", [edge]);
+  assert.equal(report.items[0].filePath, node.filePath);
+  assert.equal(report.items[0].callSites[0].trace[0], edge.trace[0]);
+});

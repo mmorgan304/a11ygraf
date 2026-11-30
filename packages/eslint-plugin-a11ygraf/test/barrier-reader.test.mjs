@@ -1012,6 +1012,15 @@ test("does not report a matching static aria override as a lost value", () => {
   assert.ok(verifyPackagedRule(source('"false"'), "missing-prop-passthrough").length > 0);
 });
 
+test("checks static overrides independently when multiple props are supplied", () => {
+  const source = (value) => `
+    function Icon({ ...props }) { return <svg {...props} aria-hidden />; }
+    const App = ({ current }) => <Icon aria-hidden=${value} aria-current={current} />;
+  `;
+  assert.equal(verifyPackagedRule(source('"true"'), "missing-prop-passthrough").length, 0);
+  assert.ok(verifyPackagedRule(source('"false"'), "missing-prop-passthrough").length > 0);
+});
+
 test("does not claim conditional or null child rendering always forwards a prop", async () => {
   const caller = path.join(fixtureDirectory, "caller.tsx");
   const cases = [

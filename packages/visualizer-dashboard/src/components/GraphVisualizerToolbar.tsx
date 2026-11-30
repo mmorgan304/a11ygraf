@@ -14,6 +14,7 @@ interface GraphVisualizerToolbarProps {
   onFileUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
+/** Displays scan counts, view controls, loading errors, and the graph upload. */
 export const GraphVisualizerToolbar: React.FC<GraphVisualizerToolbarProps> = ({
   nodeCount,
   edgeCount,

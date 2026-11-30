@@ -320,7 +320,8 @@ export function createBarrierRule(
           const safeDefFilePath =
             evaluation.definitionFilePath || safeCurrentFilePath;
           const callerId = `${safeCurrentFilePath}::Caller`;
-          const componentId = `${safeDefFilePath}::${tagName}`;
+          const definitionName = evaluation.definitionName || tagName;
+          const componentId = `${safeDefFilePath}::${definitionName}`;
           const defFileName = path.basename(safeDefFilePath || "");
 
           recordNode({
@@ -333,7 +334,7 @@ export function createBarrierRule(
 
           recordNode({
             id: componentId,
-            label: `${tagName} (${defFileName})`,
+            label: `${definitionName} (${defFileName})`,
             type: "component",
             filePath: safeDefFilePath,
             status:

@@ -11,6 +11,7 @@ import * as path from "node:path";
 import { parse } from "@typescript-eslint/parser";
 import type * as ESTree from "estree";
 import ts from "typescript";
+import { parseDocument } from "yaml";
 
 interface ParsedImportedFile {
   modifiedAt: number;
@@ -24,6 +25,8 @@ export type ImportedComponentResult =
 
 const parsedImportedFiles = new Map<string, ParsedImportedFile>();
 const maxCachedImportedFiles = 256;
+const workspaceRoots = new Map<string, Set<string> | null>();
+const workspacePackages = new Map<string, Set<string>>();
 
 /** Resolves and parses an imported module, returning its requested component or a reason it could not be checked. */
 export function loadImportedComponent(
@@ -66,7 +69,7 @@ function resolveExport(
         }
         if (declaration.type === "FunctionDeclaration") {
           const node: ESTree.FunctionExpression = { ...declaration, type: "FunctionExpression" };
-          return { filePath: resolvedPath, program, node, name: "default" };
+          return { filePath: resolvedPath, program, node, name: declaration.id?.name || "default" };
         }
         if (declaration.type === "ArrowFunctionExpression" || declaration.type === "FunctionExpression") {
           return { filePath: resolvedPath, program, node: declaration, name: "default" };
@@ -113,9 +116,11 @@ function resolveExport(
   }
 }
 
-/** Drops parsed modules so subsequent lookups reread their current contents. */
+/** Drops parsed modules and workspace membership so subsequent lookups refresh them. */
 export function clearImportedComponentCache(): void {
   parsedImportedFiles.clear();
+  workspaceRoots.clear();
+  workspacePackages.clear();
 }
 
 /** Retrieves a component from the parsed-file cache, refreshing stale entries and evicting old ones. */
@@ -210,6 +215,63 @@ export function resolveNamespaceComponent(
   return { filePath, reason: `namespace "${namespace}" could not be resolved` };
 }
 
+/** Finds package directories declared by the nearest npm, Yarn, or pnpm workspace. */
+function findWorkspacePackages(filePath: string): Set<string> | null {
+  const start = path.dirname(filePath);
+  if (workspaceRoots.has(start)) return workspaceRoots.get(start) || null;
+  let directory = start;
+  while (true) {
+    const manifest = path.join(directory, "package.json");
+    const pnpmManifest = path.join(directory, "pnpm-workspace.yaml");
+    let patterns: unknown;
+    if (fs.existsSync(pnpmManifest)) {
+      const document = parseDocument(fs.readFileSync(pnpmManifest, "utf8"));
+      if (document.errors.length) {
+        throw new Error(`Invalid workspace manifest "${pnpmManifest}": ${document.errors[0].message}`);
+      }
+      const config: unknown = document.toJS();
+      if (!config || typeof config !== "object" || Array.isArray(config)) {
+        throw new Error(`Invalid workspace manifest "${pnpmManifest}": expected an object`);
+      }
+      patterns = "packages" in config ? config.packages : [];
+    } else if (fs.existsSync(manifest)) {
+      const content = ts.readConfigFile(manifest, ts.sys.readFile);
+      if (content.error) {
+        throw new Error(`Invalid package manifest "${manifest}"`);
+      }
+      patterns = Array.isArray(content.config.workspaces)
+        ? content.config.workspaces : content.config.workspaces?.packages;
+    }
+    if (patterns !== undefined) {
+      if (!Array.isArray(patterns) || !patterns.every((item) => typeof item === "string")) {
+        throw new Error(`Invalid workspace packages in "${directory}": expected an array of strings`);
+      }
+      let packages = workspacePackages.get(directory);
+      if (!packages) {
+        const includes = patterns.filter((item: string) => !item.startsWith("!"))
+          .map((item: string) => `${item.replace(/[\\/]$/, "")}/package.json`);
+        const excludes = [
+          "**/node_modules/**",
+          ...patterns.filter((item: string) => item.startsWith("!"))
+            .map((item: string) => item.slice(1)),
+        ];
+        packages = new Set(includes.length
+          ? ts.sys.readDirectory(directory, [".json"], excludes, includes)
+            .map((item) => fs.realpathSync(path.dirname(item)))
+          : []);
+        workspacePackages.set(directory, packages);
+      }
+      workspaceRoots.set(start, packages);
+      return packages;
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  workspaceRoots.set(start, null);
+  return null;
+}
+
 /** Uses the project's TypeScript configuration to resolve relative imports and aliases. */
 function resolveFilePath(currentFilePath: string, importSource: string): string | null {
   const configPath = ts.findConfigFile(path.dirname(currentFilePath), ts.sys.fileExists, "tsconfig.json")
@@ -218,12 +280,26 @@ function resolveFilePath(currentFilePath: string, importSource: string): string 
   if (configPath) {
     const config = ts.readConfigFile(configPath, ts.sys.readFile);
     if (!config.error) {
-      options = { ...options, ...ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(configPath)).options };
+      options = {
+        ...options,
+        ...ts.parseJsonConfigFileContent(
+          config.config,
+          { ...ts.sys, readDirectory: () => [] },
+          path.dirname(configPath)
+        ).options,
+      };
     }
   }
   const resolved = ts.resolveModuleName(importSource, currentFilePath, options, ts.sys).resolvedModule;
-  if (!resolved || resolved.isExternalLibraryImport ||
-      resolved.resolvedFileName.split(/[\\/]/).includes("node_modules") ||
-      resolved.resolvedFileName.endsWith(".d.ts")) return null;
-  return path.resolve(resolved.resolvedFileName);
+  if (!resolved || resolved.resolvedFileName.endsWith(".d.ts")) return null;
+  const realPath = fs.realpathSync(resolved.resolvedFileName);
+  if (realPath.split(/[\\/]/).includes("node_modules")) return null;
+  if (resolved.isExternalLibraryImport) {
+    const packages = findWorkspacePackages(currentFilePath);
+    if (!packages || ![...packages].some((directory) => {
+      const relative = path.relative(directory, realPath);
+      return relative && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+    })) return null;
+  }
+  return realPath;
 }

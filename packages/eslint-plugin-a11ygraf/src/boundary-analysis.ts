@@ -28,6 +28,7 @@ export type BoundaryStatus = "forwarded" | "blocked" | "unverified";
 export interface BoundaryEvaluationResult {
   status: BoundaryStatus;
   definitionFilePath: string;
+  definitionName?: string;
   reason?: string;
   trace?: string[];
 }
@@ -39,6 +40,7 @@ interface TraceContext {
   steps: string[];
   nativeProp?: string;
   knownValue?: string | number | boolean;
+  knownValues?: ReadonlyMap<string, string | number | boolean | undefined>;
   budget: { remaining: number };
   depth: number;
 }
@@ -53,6 +55,9 @@ export function evaluateBoundaryPassthrough(
 ): BoundaryEvaluationResult {
   const currentFilePath = context.filename || (context as any).getFilename?.();
   let currentScope = getCurrentScope(context, node);
+  const knownValues = new Map(
+    matchedProps.map((prop) => [prop, getKnownCallSiteValue(node as unknown as JSXOpeningElementNode, prop)])
+  );
 
   let variable: ScopeVariable | undefined;
 
@@ -90,7 +95,8 @@ export function evaluateBoundaryPassthrough(
         importedName,
         matchedProps,
         evaluation,
-        matchedProps.length === 1 ? getKnownCallSiteValue(node as unknown as JSXOpeningElementNode, matchedProps[0]) : undefined
+        undefined,
+        knownValues
       );
     }
     return {
@@ -107,10 +113,11 @@ export function evaluateBoundaryPassthrough(
       matchedProps,
       evaluation,
       { filePath: currentFilePath, program: context.sourceCode.ast as unknown as ESTree.Program, visited: new Set(), steps,
-        knownValue: matchedProps.length === 1 ? getKnownCallSiteValue(node as unknown as JSXOpeningElementNode, matchedProps[0]) : undefined,
+        knownValues,
         budget: { remaining: 128 }, depth: 0 }
     ),
     definitionFilePath: currentFilePath,
+    definitionName: tagName,
     trace: steps.length ? [...new Set(steps)] : undefined,
   };
 }
@@ -124,7 +131,8 @@ export function resolveAndEvaluateImportedComponent(
   evaluation: BarrierRule["evaluation"] = {
     boundaryCheck: "restSpreadOrForwardRef",
   },
-  knownValue?: string | number | boolean
+  knownValue?: string | number | boolean,
+  knownValues?: ReadonlyMap<string, string | number | boolean | undefined>
 ): BoundaryEvaluationResult {
   const imported = loadImportedComponent(
     currentFilePath,
@@ -142,10 +150,11 @@ export function resolveAndEvaluateImportedComponent(
   const steps: string[] = [];
   return {
     ...checkComponentPassthrough(imported.node, matchedProps, evaluation, {
-      filePath: imported.filePath, program: imported.program, visited: new Set(), steps, knownValue,
+      filePath: imported.filePath, program: imported.program, visited: new Set(), steps, knownValue, knownValues,
       budget: { remaining: 128 }, depth: 0,
     }),
     definitionFilePath: imported.filePath,
+    definitionName: imported.name,
     trace: steps.length ? [...new Set(steps)] : undefined,
   };
 }
@@ -244,7 +253,7 @@ export function checkComponentPassthrough(
           visited: new Set(traceContext.visited).add(key),
           steps: traceContext.steps,
           nativeProp,
-          knownValue: traceContext.knownValue,
+          knownValue: traceContext.knownValues?.get(prop) ?? traceContext.knownValue,
           budget: traceContext.budget,
           depth: traceContext.depth + 1,
         };
@@ -288,7 +297,8 @@ export function checkComponentPassthrough(
           followChild,
           traceContext?.nativeProp,
           traceContext?.knownValue,
-          recordTarget
+          recordTarget,
+          traceContext?.knownValues
         )
   );
   if (returnResults.includes("blocked")) {
@@ -306,7 +316,8 @@ export function checkComponentPassthrough(
               followChild,
               traceContext?.nativeProp,
               traceContext?.knownValue,
-              recordTarget
+              recordTarget,
+              traceContext?.knownValues
             )
       );
       return { prop, results };
@@ -319,7 +330,7 @@ export function checkComponentPassthrough(
       blockedProps.length > 0 && blockedProps.every(
         ({ prop, results }) =>
           (results.some((result) => result !== "blocked") ||
-            hasConditionalAlternative(returnStatements, prop, bindings, boundaryCheck, evaluation?.targetRequirements, followChild, traceContext?.nativeProp, traceContext?.knownValue)) &&
+            hasConditionalAlternative(returnStatements, prop, bindings, boundaryCheck, evaluation?.targetRequirements, followChild, traceContext?.nativeProp, traceContext?.knownValues?.get(prop) ?? traceContext?.knownValue)) &&
           hasPropDependentBranch(fnNode.body, bindings, [prop])
       )
     ) {

@@ -1,9 +1,18 @@
+/**
+ * Presents unverified boundaries for manual testing. Reasons and source paths
+ * are formatted for display, while exported reports retain the original graph
+ * data and recorded call sites.
+ */
 import React, { useEffect, useMemo, useState } from "react";
-import type { GraphEdgeData, GraphNodeData } from "./graphLayout";
+import type { GraphEdgeData, GraphNodeData, GraphUsageData } from "./graphLayout";
+import { UsedBy } from "./UsedBy.js";
+import { displayPath, displayPathsInText } from "./pathDisplay.js";
 
 interface NeedsTestingListProps {
   nodes: GraphNodeData[];
   edges?: GraphEdgeData[];
+  usages?: GraphUsageData[];
+  packageRoots?: string[];
   scanGeneratedAt?: string;
 }
 
@@ -13,12 +22,14 @@ interface TestingEntry {
   explanation: string;
 }
 
+/** Builds the downloadable report from the selected entries and their incoming call sites. */
 export function createNeedsTestingReport(
   entries: TestingEntry[],
   activeReason: string,
   edges: GraphEdgeData[],
   scanGeneratedAt?: string
 ) {
+  // Containment edges are visual grouping links, not recorded call sites.
   const callSites = new Map<string, GraphEdgeData[]>();
   edges.forEach((edge) => {
     if (edge.relation === "containment") return;
@@ -42,11 +53,13 @@ export function createNeedsTestingReport(
   };
 }
 
+/** Extracts a rule and concise explanation from the analyzer's recorded reason. */
 function getTestingDetails(reason?: string): { rule?: string; explanation: string } {
   if (!reason) {
     return { explanation: "Static analysis did not provide a reason." };
   }
 
+  // Remove repeated testing advice from the display without changing stored data.
   let explanation = reason
     .replace(/ Additional runtime accessibility testing is recommended\.$/, "")
     .replace(
@@ -71,9 +84,12 @@ function getTestingDetails(reason?: string): { rule?: string; explanation: strin
   return { rule, explanation };
 }
 
+/** Renders unverified boundaries with filtering, usage details, traces, and export. */
 export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({
   nodes,
   edges,
+  usages,
+  packageRoots,
   scanGeneratedAt,
 }) => {
   const [selectedReason, setSelectedReason] = useState("");
@@ -89,6 +105,29 @@ export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({
     return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [entries]);
 
+  // Index once per scan instead of searching every edge and usage for every item.
+  const tracesByTarget = useMemo(() => {
+    const result = new Map<string, GraphEdgeData[]>();
+    for (const edge of edges || []) {
+      if (!edge.trace?.length) continue;
+      const traces = result.get(edge.target) || [];
+      traces.push(edge);
+      result.set(edge.target, traces);
+    }
+    return result;
+  }, [edges]);
+  const usagesByComponent = useMemo(() => {
+    if (usages === undefined) return undefined;
+    const result = new Map<string, GraphUsageData[]>();
+    for (const usage of usages) {
+      const sites = result.get(usage.componentId) || [];
+      sites.push(usage);
+      result.set(usage.componentId, sites);
+    }
+    return result;
+  }, [usages]);
+
+  // A new scan may have different reasons, so reset the previous selection.
   useEffect(() => {
     setSelectedReason("");
   }, [nodes]);
@@ -100,6 +139,7 @@ export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({
     ? entries.filter(({ explanation }) => explanation === activeReason)
     : entries;
 
+  /** Downloads the currently displayed entries as a JSON report. */
   const exportReport = () => {
     const report = createNeedsTestingReport(
       visibleEntries,
@@ -117,6 +157,7 @@ export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({
     document.body.appendChild(link);
     link.click();
     link.remove();
+    // Let the browser start the download before releasing the temporary URL.
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
@@ -144,7 +185,7 @@ export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({
               >
                 <option value="">All reasons ({entries.length})</option>
                 {reasons.map(([reason, count]) => (
-                  <option key={reason} value={reason}>{reason} ({count})</option>
+                  <option key={reason} value={reason}>{displayPathsInText(reason, packageRoots)} ({count})</option>
                 ))}
               </select>
               <p aria-live="polite" className="testing-list__count">
@@ -163,8 +204,8 @@ export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({
               {visibleEntries.map(({ node, rule, explanation }) => (
                 <li key={node.id} className="testing-list__item">
                   <h3 className="testing-list__item-title">{node.label}</h3>
-                  <p className="testing-list__path">
-                    {node.filePath || node.id.split("::")[0]}
+                  <p className="testing-list__path" title={node.filePath || node.id.split("::")[0]}>
+                    {displayPath(node.filePath || node.id.split("::")[0], packageRoots)}
                   </p>
                   {rule && (
                     <p className="testing-list__rule">
@@ -172,13 +213,22 @@ export const NeedsTestingList: React.FC<NeedsTestingListProps> = ({
                     </p>
                   )}
                   <p className="testing-list__reason">
-                    {explanation}
+                    {displayPathsInText(explanation, packageRoots)}
                   </p>
-                  {(edges || []).filter((edge) => edge.target === node.id && edge.trace?.length).map((edge) => (
+                  <details>
+                    <summary>Used by</summary>
+                    <UsedBy
+                      node={node}
+                      usages={usagesByComponent ? usagesByComponent.get(node.id) || [] : undefined}
+                      packageRoots={packageRoots}
+                      inline
+                    />
+                  </details>
+                  {(tracesByTarget.get(node.id) || []).map((edge) => (
                     <details key={edge.id}>
-                      <summary>Prop trace from {edge.source.split("::")[0]}{edge.line ? `:${edge.line}` : ""}</summary>
+                      <summary>Prop trace from {displayPath(edge.source.split("::")[0], packageRoots)}{edge.line ? `:${edge.line}` : ""}</summary>
                       <ol>
-                        {edge.trace?.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}
+                        {edge.trace?.map((step, index) => <li key={`${index}-${step}`}>{displayPathsInText(step, packageRoots)}</li>)}
                       </ol>
                     </details>
                   ))}

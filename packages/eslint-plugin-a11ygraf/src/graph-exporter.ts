@@ -30,10 +30,45 @@ export interface GraphEdge {
   trace?: string[];
 }
 
+export interface GraphUsage {
+  componentId: string;
+  filePath: string;
+  line: number;
+  column: number;
+}
+
 const graphStore = {
   nodes: new Map<string, GraphNode>(),
   edges: [] as GraphEdge[],
+  usages: new Map<string, GraphUsage>(),
 };
+
+function getPackageRoots(filePaths: string[]): string[] {
+  const cached = new Map<string, string | undefined>();
+  const roots = new Set<string>();
+  for (const filePath of filePaths) {
+    if (!path.isAbsolute(filePath)) continue;
+    let directory = path.dirname(filePath);
+    const visited: string[] = [];
+    while (!cached.has(directory)) {
+      visited.push(directory);
+      if (fs.existsSync(path.join(directory, "package.json"))) {
+        cached.set(directory, directory);
+        break;
+      }
+      const parent = path.dirname(directory);
+      if (parent === directory) {
+        cached.set(directory, undefined);
+        break;
+      }
+      directory = parent;
+    }
+    const root = cached.get(directory);
+    for (const item of visited) cached.set(item, root);
+    if (root) roots.add(root);
+  }
+  return [...roots];
+}
 
 /** Counts recorded component nodes by violation and unverified status. */
 export function getGraphSummary(): { violations: number; unverified: number } {
@@ -55,6 +90,8 @@ export function exportGraph(outputPath?: string): boolean {
       path.dirname(fileURLToPath(import.meta.url)),
       "../../visualizer-dashboard/public/graph-data.json"
     );
+  const nodes = Array.from(graphStore.nodes.values());
+  const usages = Array.from(graphStore.usages.values());
   const payload = {
     version: "1.0",
     generatedAt: new Date().toISOString(),
@@ -62,8 +99,13 @@ export function exportGraph(outputPath?: string): boolean {
       totalNodes: graphStore.nodes.size,
       totalEdges: graphStore.edges.length,
     },
-    nodes: Array.from(graphStore.nodes.values()),
+    nodes,
     edges: graphStore.edges,
+    usages,
+    packageRoots: getPackageRoots([
+      ...nodes.map((node) => node.filePath),
+      ...usages.map((usage) => usage.filePath),
+    ]),
   };
 
   fs.mkdirSync(path.dirname(resolvedOutputPath), { recursive: true });
@@ -75,12 +117,20 @@ export function exportGraph(outputPath?: string): boolean {
   return true;
 }
 
-/** Adds or replaces a graph node, keyed by its stable identifier. */
+/** Records a node while retaining any higher-priority finding already recorded for it. */
 export function recordNode(node: GraphNode): void {
+  const previous = graphStore.nodes.get(node.id);
+  const priority = { neutral: 0, pass: 1, unverified: 2, violation: 3 };
+  if (previous && priority[previous.status] > priority[node.status]) return;
   graphStore.nodes.set(node.id, node);
 }
 
 /** Appends a graph edge describing a prop-passing relationship. */
 export function recordEdge(edge: GraphEdge): void {
   graphStore.edges.push(edge);
+}
+
+/** Records a resolved JSX usage independently of whether it triggered a rule. */
+export function recordUsage(usage: GraphUsage): void {
+  graphStore.usages.set(JSON.stringify(usage), usage);
 }

@@ -6,7 +6,7 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace=packages/visualizer-dashboard",
-    "build:plugin": "npm run build --workspace=packages/eslint-plugin-a11graf",
+    "build:plugin": "npm run build --workspace=packages/eslint-plugin-a11ygraf",
     "build:dashboard": "npm run build --workspace=packages/visualizer-dashboard"
   }
 }
